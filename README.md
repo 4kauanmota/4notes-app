@@ -108,7 +108,9 @@ Modules can be **enabled, disabled and reordered** (by dragging in the side menu
 
 - **Multiple maps**, each in a folder with one `.md` note per node and a `mapa.json` with the connections and colors.
 - Nodes as **cards** (default) or **circles**, in the style of Obsidian's Graph View; drawn on a `<canvas>`, light even with hundreds of nodes.
-- **Dragging** moves the note; **Shift + drag** creates a connection; dropping the arrow **on empty space** creates a new, already connected note.
+- **Dragging** moves the note; **Shift + drag** creates a connection; dropping the arrow **on empty space** creates a new, already connected note. A note created from another one takes its color.
+- Highlighted arrows always keep the color of the note they come from, whether the mouse is on the source, on the target or on the arrow.
+- **Long names**: in Settings › Modules › Mind Map, **Nomes grandes** (_Long names_) cuts the name with "…" (default), shows it whole on one line, or wraps it into several lines from a width you choose (100–480 px).
 - **Selecting multiple notes**: `Ctrl + drag` selects an area and `Ctrl + click` adds or removes a note. Move, color or delete the group at once, with a single **Undo**.
 - **Reorganize the map**: a radial layout that minimizes crossings, shortens connections and keeps the map compact.
 - On touch: pinch to zoom, a handle with an arrow to connect without Shift and long press for the menu.
@@ -193,6 +195,7 @@ Three areas: **Lançamentos** (_Entries_: register, history, import), **Contas**
 | 🖥️ | **Full-width screens** | Tasks, Links and the Timer use the whole width of the window, at any size. |
 | 🎓 | **Tutorials** | `F1` (or the **?** in the side menu) opens a panel with each module's purpose, features, context menu and shortcuts. |
 | 🌗 | **Light and dark theme** | In purple and yellow, also in the context menus; chosen in Settings › General. Animations respect the system's "reduce motion" setting. |
+| 📐 | **Density and scale** | **Densidade** (_Density_) in Settings › General › Appearance: spacious, normal or compact. Compact shrinks margins, buttons, fields, side lists and rows to fit more on small or vertical screens (touch screens keep finger-sized controls). `Ctrl` + mouse wheel scales the whole interface, like `Ctrl++`/`Ctrl+-`; in the mind map and in the PDF reader the wheel keeps zooming the map or the page. Both are saved on each device. |
 | 🔄 | **Automatic updates** | On startup, the app looks for a new version on GitHub Releases and installs it with one click (Windows and Android). |
 | 🚀 | **Start with the computer** | Optional, in the installed app. |
 
@@ -511,6 +514,7 @@ Each module's shortcuts are also in its tutorial (`F1`). On macOS, `Ctrl` become
 | `Ctrl+,` | Settings |
 | `F1` | Tutorial of the current module |
 | `Ctrl++` / `Ctrl+-` / `Ctrl+0` | Interface zoom |
+| `Ctrl` + mouse wheel | Interface zoom (in the mind map and PDFs, zooms the map or the page) |
 
 </details>
 
