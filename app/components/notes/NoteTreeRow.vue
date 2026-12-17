@@ -214,4 +214,11 @@ html[data-touch] .tree-row {
   line-height: 18px;
   text-align: center;
 }
+/* Densidade (composables/useDensity.ts) */
+html[data-density='compact']:not([data-touch]) .tree-row {
+  height: 26px;
+}
+html[data-density='spacious']:not([data-touch]) .tree-row {
+  height: 34px;
+}
 </style>

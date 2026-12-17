@@ -191,4 +191,13 @@ html[data-touch] .task {
 html[data-touch] .task-actions {
   display: none;
 }
+/* Densidade (composables/useDensity.ts) */
+html[data-density='compact']:not([data-touch]) .task {
+  gap: 8px;
+  padding: 6px 10px 6px 8px;
+}
+html[data-density='spacious']:not([data-touch]) .task {
+  gap: 12px;
+  padding: 13px 14px 13px 12px;
+}
 </style>

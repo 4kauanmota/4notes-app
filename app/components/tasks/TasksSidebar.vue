@@ -255,4 +255,19 @@ html[data-touch] .nav-item {
 .cat-move {
   transition: transform 220ms var(--ease-out);
 }
+/* Densidade (composables/useDensity.ts) */
+html[data-density='compact'] .tasks-sidebar {
+  width: 200px;
+  padding: 8px 6px 0;
+}
+html[data-density='spacious'] .tasks-sidebar {
+  width: 264px;
+  padding: 18px 12px 0;
+}
+html[data-density='compact']:not([data-touch]) .nav-item {
+  height: 30px;
+}
+html[data-density='spacious']:not([data-touch]) .nav-item {
+  height: 40px;
+}
 </style>

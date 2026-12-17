@@ -106,4 +106,17 @@ html[data-layout='compact'] .setting-row {
 html[data-layout='compact'] .setting-control {
   margin-left: auto;
 }
+/* Densidade (composables/useDensity.ts) */
+html[data-density='compact'] .setting-row {
+  min-height: 32px;
+}
+html[data-density='compact'] .setting-row + .setting-row {
+  margin-top: 6px;
+}
+html[data-density='spacious'] .setting-row {
+  min-height: 46px;
+}
+html[data-density='spacious'] .setting-row + .setting-row {
+  margin-top: 14px;
+}
 </style>

@@ -148,4 +148,14 @@ html[data-touch] .link-row {
 .link-row.active .link-folder {
   display: none;
 }
+/* Densidade (composables/useDensity.ts) */
+html[data-density='compact']:not([data-touch]) .link-row {
+  gap: 10px;
+  height: 34px;
+  contain-intrinsic-size: auto 34px;
+}
+html[data-density='spacious']:not([data-touch]) .link-row {
+  height: 48px;
+  contain-intrinsic-size: auto 48px;
+}
 </style>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Configurações, em três abas:
- *  - Geral: tema, tutoriais, atualizações (UpdateSettings.vue), iniciar com o
+ *  - Geral: tema, densidade, tutoriais, atualizações (UpdateSettings.vue), iniciar com o
  *    computador, workspace (pasta de dados) e a biblioteca de imagens;
  *  - Categorias (1.7.1): as categorias do app, de todos os módulos (CategoriesPanel.vue);
  *  - Módulos: primeiro as configurações gerais dos módulos (quais estão ativos e
@@ -18,6 +18,7 @@ import { openImageLibrary } from '~/composables/useImageLibrary'
 import { useCategoryUi } from '~/composables/useCategoryActions'
 import { useSortableList } from '~/composables/useSortableList'
 import { notifyError } from '~/composables/useToasts'
+import { useDensity, type Density } from '~/composables/useDensity'
 import { useLayoutSize } from '~/composables/useLayoutSize'
 import { useTheme } from '~/composables/useTheme'
 import { openTutorial } from '~/composables/useTutorial'
@@ -55,6 +56,17 @@ const themeModel = computed({
   get: () => theme.preference,
   set: (value: ThemePreference) => void setTheme(value),
 })
+
+const { density, setDensity } = useDensity()
+const densityModel = computed({
+  get: () => density.density,
+  set: (value: Density) => setDensity(value),
+})
+const densityOptions: { value: Density; label: string }[] = [
+  { value: 'spacious', label: 'Espaçosa' },
+  { value: 'normal', label: 'Normal' },
+  { value: 'compact', label: 'Compacta' },
+]
 
 const themeOptions = [
   { value: 'system' as const, label: 'Sistema', icon: 'monitor' },
@@ -212,6 +224,9 @@ const version = computed(() => app.state.bootstrap?.appVersion ?? '')
             <h3 class="section-label">Aparência</h3>
             <SettingRow label="Tema" help="“Sistema” acompanha o modo claro/escuro do sistema. O tema vale para o workspace: é o mesmo no computador e no celular.">
               <UiSegmented v-model="themeModel" :options="themeOptions" />
+            </SettingRow>
+            <SettingRow label="Densidade" help="Espaço entre os itens e tamanho dos controles. Compacta cabe mais na tela. Vale só neste aparelho.">
+              <UiSegmented v-model="densityModel" :options="densityOptions" aria-label="Densidade" />
             </SettingRow>
           </section>
 

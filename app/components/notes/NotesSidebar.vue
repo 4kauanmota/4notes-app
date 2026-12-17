@@ -610,4 +610,16 @@ html[data-touch] .category-row {
 .foot-link:hover {
   text-decoration: underline;
 }
+/* Densidade (composables/useDensity.ts): lista mais estreita na compacta, mais larga na espaçosa */
+html[data-density='compact'] .notes-sidebar.open,
+html[data-density='compact'] .sidebar-inner {
+  width: 228px;
+}
+html[data-density='spacious'] .notes-sidebar.open,
+html[data-density='spacious'] .sidebar-inner {
+  width: 296px;
+}
+html[data-density='compact'] .sidebar-head {
+  padding: 8px 8px 6px 10px;
+}
 </style>

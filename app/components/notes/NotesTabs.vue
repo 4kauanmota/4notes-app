@@ -604,4 +604,13 @@ html[data-touch] .tab:not(.active) .tab-close {
     opacity: 0.35;
   }
 }
+/* Densidade (composables/useDensity.ts) */
+html[data-density='compact'] .tabs-bar {
+  height: 36px;
+  padding: 0 4px;
+}
+html[data-density='spacious'] .tabs-bar {
+  height: 44px;
+  padding: 0 12px;
+}
 </style>

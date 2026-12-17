@@ -443,6 +443,7 @@ export const GENERAL_TUTORIAL: ModuleTutorial = {
     'Arraste os módulos do menu lateral para mudar a ordem.',
     'Ative, desative e ajuste módulos em Configurações › Módulos.',
     'Tema claro ou escuro em Configurações › Geral › Aparência.',
+    'Densidade em Aparência: espaçosa, normal ou compacta (cabe mais na tela).',
     'Biblioteca de imagens e “Iniciar com o computador” em Configurações › Geral.',
     'Configurações › Categorias: as mesmas categorias em todos os módulos, com busca.',
     'Numa categoria: onde é usada, as menções #, editar, juntar duas e excluir.',

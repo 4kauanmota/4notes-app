@@ -1,0 +1,87 @@
+/*
+ * Densidade da interface (composables/useDensity.ts marca o <html>):
+ *   data-density="spacious"  — mais espaço, áreas e controles maiores
+ *   (sem o atributo)         — normal: o equilíbrio de sempre
+ *   data-density="compact"   — menos espaço e controles menores (telas pequenas, monitor vertical)
+ *
+ * Aqui fica o que vale para o app inteiro (margens das telas, do editor, botões e
+ * campos). Cada componente ajusta o resto no <style> dele, do mesmo jeito:
+ *   html[data-density='compact'] .classe { … }
+ *
+ * No toque (data-touch), os botões e campos continuam do tamanho confortável para o
+ * dedo: a densidade muda só os espaços.
+ */
+
+/* ── Compacta ──────────────────────────────────────────────────────────── */
+html[data-density='compact'] {
+  --page-pad-x: clamp(10px, 1.4vw, 20px);
+  /* Editor das notas (lib/editor/theme.ts): margens menores dos lados e no topo */
+  --editor-padding-x: 16px;
+  --editor-padding-top: 14px;
+}
+html[data-density='compact'] .module-content {
+  padding-top: 14px;
+  padding-bottom: 56px;
+}
+html[data-density='compact']:not([data-touch]) .btn {
+  height: 30px;
+  padding: 0 11px;
+  gap: 6px;
+}
+html[data-density='compact']:not([data-touch]) .btn-sm {
+  height: 24px;
+  padding: 0 8px;
+}
+html[data-density='compact']:not([data-touch]) .btn-lg {
+  height: 36px;
+  padding: 0 16px;
+}
+html[data-density='compact']:not([data-touch]) .icon-btn {
+  width: 26px;
+  height: 26px;
+}
+html[data-density='compact']:not([data-touch]) .icon-btn.sm {
+  width: 22px;
+  height: 22px;
+}
+html[data-density='compact']:not([data-touch]) :is(.input, .textarea, .select) {
+  min-height: 30px;
+  padding: 4px 9px;
+}
+html[data-density='compact']:not([data-touch]) .select {
+  padding-right: 28px;
+  background-position: calc(100% - 15px) 12px, calc(100% - 10px) 12px;
+}
+
+/* ── Espaçosa ──────────────────────────────────────────────────────────── */
+html[data-density='spacious'] {
+  --page-pad-x: clamp(26px, 3.2vw, 56px);
+  --editor-padding-x: 40px;
+  --editor-padding-top: 36px;
+}
+html[data-density='spacious'] .module-content {
+  padding-top: 34px;
+}
+html[data-density='spacious']:not([data-touch]) .btn {
+  height: 38px;
+  padding: 0 16px;
+}
+html[data-density='spacious']:not([data-touch]) .btn-sm {
+  height: 30px;
+  padding: 0 12px;
+}
+html[data-density='spacious']:not([data-touch]) .icon-btn {
+  width: 34px;
+  height: 34px;
+}
+html[data-density='spacious']:not([data-touch]) .icon-btn.sm {
+  width: 26px;
+  height: 26px;
+}
+html[data-density='spacious']:not([data-touch]) :is(.input, .textarea, .select) {
+  min-height: 40px;
+  padding: 9px 13px;
+}
+html[data-density='spacious']:not([data-touch]) .select {
+  background-position: calc(100% - 16px) 17px, calc(100% - 11px) 17px;
+}

@@ -327,4 +327,17 @@ html[data-touch] .nav-item {
     width: 208px;
   }
 }
+/* Densidade (composables/useDensity.ts) */
+html[data-density='compact'] .documents-sidebar {
+  width: 206px;
+}
+html[data-density='spacious'] .documents-sidebar {
+  width: 276px;
+}
+html[data-density='compact']:not([data-touch]) .nav-item {
+  height: 30px;
+}
+html[data-density='spacious']:not([data-touch]) .nav-item {
+  height: 40px;
+}
 </style>
