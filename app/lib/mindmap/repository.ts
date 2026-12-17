@@ -24,7 +24,11 @@ export interface GraphSettings {
   labelOverflow: LabelOverflow
   /** "Quebrar linha": a partir de quantos pixels o nome quebra (1.7.5). */
   labelWrapWidth: number
+  /** Formato das notas novas: nota (card/círculo), Post-it ou perguntar a cada vez (1.7.5). */
+  newNoteFormat: NewNoteFormat
 }
+
+export type NewNoteFormat = 'note' | 'postit' | 'ask'
 
 export const DEFAULT_GRAPH_SETTINGS: GraphSettings = {
   showOrphans: true,
@@ -32,6 +36,7 @@ export const DEFAULT_GRAPH_SETTINGS: GraphSettings = {
   labels: 'selected',
   labelOverflow: 'truncate',
   labelWrapWidth: WRAP_WIDTH_DEFAULT,
+  newNoteFormat: 'note',
 }
 
 /**
@@ -67,6 +72,7 @@ export function normalizeGraphSettings(section: unknown): GraphSettings {
     labels: current && (raw.labels === 'auto' || raw.labels === 'always') ? raw.labels : 'selected',
     labelOverflow: isLabelOverflow(raw.labelOverflow) ? raw.labelOverflow : 'truncate',
     labelWrapWidth: clampWrapWidth(raw.labelWrapWidth),
+    newNoteFormat: raw.newNoteFormat === 'postit' || raw.newNoteFormat === 'ask' ? raw.newNoteFormat : 'note',
   }
 }
 

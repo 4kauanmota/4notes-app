@@ -78,7 +78,7 @@ defineExpose({ focusSearch: () => input.value?.focus() })
           >
             <span class="result-dot" :style="mindmap.noteColor(note.id) ? { background: `var(--cat-${mindmap.noteColor(note.id)})` } : undefined" />
             <span class="result-text">
-              <span class="result-title">{{ note.title }}</span>
+              <span class="result-title">{{ mindmap.displayTitle(note) }}</span>
               <span v-if="snippet(note)" class="result-snippet">{{ snippet(note) }}</span>
             </span>
           </li>

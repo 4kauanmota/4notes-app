@@ -136,6 +136,15 @@ const notesProvider: MentionProvider = {
 /** Notas que existem nos mapas fechados (anotado ao listar as notas para mencionar). */
 const closedMapNotes = new Map<string, Set<string>>()
 
+/** Nome de uma nota do mapa; um Post-it do mapa aberto (que não tem nome) mostra o começo do texto. */
+function mapNoteTitle(map: string, file: string): string {
+  if (map === mindmap.state.currentMap) {
+    const note = mindmap.state.notes.find((item) => nameKey(item.id) === nameKey(file))
+    if (note) return mindmap.displayTitle(note)
+  }
+  return stripExtension(file)
+}
+
 const findMap = (name: string) => mindmap.state.maps.find((item) => nameKey(item.name) === nameKey(name))
 
 /** "mindmap/Principal/Godot.md" → mapa e nota. */
@@ -155,7 +164,7 @@ const mapNotesProvider: MentionProvider = {
           : await mindmapRepository.listNoteNames(map).catch(() => [] as string[])
       if (map !== mindmap.state.currentMap) closedMapNotes.set(nameKey(map), new Set(names.map(nameKey)))
       for (const name of names) {
-        list.push({ path: `${DATA_PATHS.mindmapDir}/${map}/${name}`, title: stripExtension(name), where: `Mapa · ${map}` })
+        list.push({ path: `${DATA_PATHS.mindmapDir}/${map}/${name}`, title: mapNoteTitle(map, name), where: `Mapa · ${map}` })
       }
     }
     return list
@@ -166,7 +175,7 @@ const mapNotesProvider: MentionProvider = {
     if (!ref || !map) return null
     const detail = `Mapa · ${map.name}`
     if (map.name === mindmap.state.currentMap) {
-      return mindmap.state.notes.some((note) => nameKey(note.id) === nameKey(ref.note)) ? { title: stripExtension(ref.note), detail } : null
+      return mindmap.state.notes.some((note) => nameKey(note.id) === nameKey(ref.note)) ? { title: mapNoteTitle(map.name, ref.note), detail } : null
     }
     const known = closedMapNotes.get(nameKey(map.name))
     return !known || known.has(nameKey(ref.note)) ? { title: stripExtension(ref.note), detail } : null

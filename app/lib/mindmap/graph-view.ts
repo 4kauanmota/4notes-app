@@ -19,11 +19,16 @@
  *   "Selecionar área" (startAreaSelection) faz o próximo arraste desenhar a área, e
  *   tocar numa nota com a seleção ativa põe ou tira ela.
  *
+ * - Post-its (1.7.5): nós retangulares desenhados aqui (fundo, seleção, alça de
+ *   redimensionar no canto); o texto fica numa camada HTML por cima (GraphCanvas.vue),
+ *   posicionada a cada quadro pelo evento `frame`. Duplo clique pede a edição.
+ *
  * Esta classe não conhece Vue nem arquivos: recebe dados (GraphData) e cores
  * (GraphTheme) e avisa o que aconteceu por callbacks (GraphViewEvents).
  */
 import type { PaletteColor } from '../colors'
 import type { GraphData } from './graph'
+import { clampPostitSize, type PostitSize } from './model'
 import { labelLines, WRAP_WIDTH_DEFAULT, type LabelOverflow } from './labels'
 import { computeLayout, findFreeSpot, type Point } from './layout'
 
@@ -59,6 +64,18 @@ export interface GraphNodeInfo {
   id: string
   title: string
   degree: number
+  /** É um Post-it (o texto direto no mapa). */
+  postit: boolean
+}
+
+/** Post-it na tela: canto de cima à esquerda e tamanho, no mundo (sem zoom). */
+export interface PostitBox {
+  id: string
+  x: number
+  y: number
+  w: number
+  h: number
+  alpha: number
 }
 
 export interface GraphViewEvents {
@@ -84,6 +101,12 @@ export interface GraphViewEvents {
   layoutSettled?(positions: Record<string, [number, number]>): void
   /** A câmera mudou (zoom/arraste): útil para esconder elementos sobrepostos. */
   viewChange?(): void
+  /** Duplo clique numa nota (Post-it: começar a editar). */
+  nodeDoubleClick?(node: GraphNodeInfo): void
+  /** Um Post-it foi redimensionado pela alça do canto (tamanho novo, sem zoom). */
+  nodeResize?(id: string, size: PostitSize): void
+  /** A cada quadro desenhado: câmera e Post-its, para a camada HTML acompanhar. */
+  frame?(camera: { x: number; y: number; k: number }, postits: PostitBox[]): void
 }
 
 interface Node {
@@ -91,6 +114,8 @@ interface Node {
   title: string
   degree: number
   color: PaletteColor | null
+  /** Post-it: tamanho (o mesmo de width/height). null = nota comum. */
+  postit: PostitSize | null
   label: string
   /** Linhas do nome (uma só, menos em "Quebrar linha"). */
   lines: string[]
@@ -129,7 +154,7 @@ interface Camera {
   k: number
 }
 
-type PointerKind = 'node' | 'edge' | 'badge' | 'background' | 'handle'
+type PointerKind = 'node' | 'edge' | 'badge' | 'background' | 'handle' | 'resize'
 
 interface PointerState {
   id: number
@@ -144,7 +169,9 @@ interface PointerState {
   /** Ctrl (ou ⌘) apertado — ou o modo "Selecionar área": arrastar desenha a área de seleção. */
   select: boolean
   moved: boolean
-  action: 'none' | 'link' | 'move' | 'pan' | 'select'
+  action: 'none' | 'link' | 'move' | 'pan' | 'select' | 'resize'
+  /** Redimensionando um Post-it: canto de cima à esquerda e tamanho no começo. */
+  resize: { left: number; top: number; w: number; h: number } | null
   /** Notas que andam junto com a arrastada (a seleção múltipla). */
   group: Node[] | null
   /** Dedo (toque): precisa mexer mais para virar arraste. */
@@ -202,6 +229,10 @@ export class GraphView {
     kind: 'inset' | 'view'
   } | null = null
   private hovered: Node | null = null
+  /** Post-it sendo editado (sem a alça de redimensionar; a camada HTML recebe o mouse). */
+  private editingId: string | null = null
+  /** Alça de redimensionar sob o mouse. */
+  private gripHovered: Node | null = null
   private hoveredEdge: Edge | null = null
   private badgeHovered = false
   private selectedId: string | null = null
@@ -271,12 +302,15 @@ export class GraphView {
         node.title = info.title
         node.degree = info.degree
         node.color = info.color
+        // Redimensionando agora: o tamanho que vale é o da alça até soltar
+        if (this.pointer?.action !== 'resize' || this.pointer.node !== node) node.postit = info.postit
       } else {
         node = {
           id: info.id,
           title: info.title,
           degree: info.degree,
           color: info.color,
+          postit: info.postit,
           label: '',
           lines: [],
           labelWidth: 0,
@@ -347,6 +381,21 @@ export class GraphView {
     this.wake()
   }
 
+  setEditing(id: string | null): void {
+    this.editingId = id
+    this.wake()
+  }
+
+  /** Câmera atual (a camada dos Post-its usa ao ser montada). */
+  view(): { x: number; y: number; k: number } {
+    return { ...this.camera }
+  }
+
+  /** Repassa a roda do mouse (Ctrl + roda sobre um Post-it em edição dá zoom no mapa). */
+  wheel(event: WheelEvent): void {
+    this.onWheel(event)
+  }
+
   setSelected(id: string | null): void {
     this.selectedId = id
     this.wake()
@@ -410,12 +459,12 @@ export class GraphView {
     let maxX = -Infinity
     let maxY = -Infinity
     for (const node of this.nodes) {
-      const halfW = this.cardMode ? node.width / 2 : node.radius
-      const halfH = this.cardMode ? node.height / 2 : node.radius
+      const halfW = this.boxy(node) ? node.width / 2 : node.radius
+      const halfH = this.boxy(node) ? node.height / 2 : node.radius
       minX = Math.min(minX, node.tx - halfW)
       maxX = Math.max(maxX, node.tx + halfW)
       minY = Math.min(minY, node.ty - halfH)
-      maxY = Math.max(maxY, node.ty + halfH + (this.cardMode ? 0 : 18 + (node.lines.length - 1) * LABEL_LINE))
+      maxY = Math.max(maxY, node.ty + halfH + (this.boxy(node) ? 0 : 18 + (node.lines.length - 1) * LABEL_LINE))
     }
     const availableWidth = Math.max(80, this.width - this.insetRight - padding * 2)
     const availableHeight = Math.max(80, this.height - padding * 2)
@@ -525,9 +574,14 @@ export class GraphView {
     return this.settings.nodeStyle === 'card'
   }
 
+  /** Nó retangular: card ou Post-it (os Post-its são retângulos em qualquer estilo). */
+  private boxy(node: Node): boolean {
+    return this.cardMode || !!node.postit
+  }
+
   /** Espaço que o nó ocupa (com o nome embaixo, no modo círculo) — usado pelo layout. */
   private footprint(node: Node): { width: number; height: number } {
-    if (this.cardMode) return { width: node.width, height: node.height }
+    if (this.boxy(node)) return { width: node.width, height: node.height }
     const label = this.labelOverflow === 'truncate' ? Math.min(130, node.labelWidth) : node.labelWidth
     return { width: Math.max(node.radius * 2, label), height: node.radius * 2 + 22 + (node.lines.length - 1) * LABEL_LINE }
   }
@@ -565,6 +619,8 @@ export class GraphView {
 
     const occupied: Point[] = placed.map((node) => [node.tx, node.ty])
     for (const node of pending) {
+      // Post-it é maior que uma nota: precisa de mais espaço livre em volta
+      const distance = node.postit ? Math.max(NEW_NODE_DISTANCE, Math.hypot(node.width, node.height) / 2 + 80) : NEW_NODE_DISTANCE
       const neighbor = [...(this.adjacency.get(node.id) ?? [])]
         .map((id) => this.nodeMap.get(id))
         .find((other): other is Node => !!other && !Number.isNaN(other.tx))
@@ -580,10 +636,10 @@ export class GraphView {
           dy += other.ty - neighbor.ty
         }
         const angle = dx || dy ? Math.atan2(-dy, -dx) : 0
-        spot = findFreeSpot([neighbor.tx, neighbor.ty], occupied, NEW_NODE_DISTANCE, angle)
+        spot = findFreeSpot([neighbor.tx, neighbor.ty], occupied, distance, angle)
       } else {
         const center = this.viewCenter()
-        spot = findFreeSpot([center.cx, center.cy], occupied, NEW_NODE_DISTANCE * 0.8)
+        spot = findFreeSpot([center.cx, center.cy], occupied, distance * 0.8)
       }
       node.x = node.tx = spot[0]
       node.y = node.ty = spot[1]
@@ -607,7 +663,10 @@ export class GraphView {
     )
     node.label = node.lines.join(' ')
     node.labelWidth = Math.max(0, ...node.lines.map(measure))
-    if (this.cardMode) {
+    if (node.postit) {
+      node.width = node.postit.w
+      node.height = node.postit.h
+    } else if (this.cardMode) {
       // "Cortar" mantém o card com no máximo 240 px de texto; "inteiro" e "quebrar" crescem com o nome
       node.width = (this.labelOverflow === 'truncate' ? Math.min(240, node.labelWidth) : node.labelWidth) + 38
       node.height = 32 + (node.lines.length - 1) * CARD_LINE
@@ -816,7 +875,8 @@ export class GraphView {
 
     for (const node of this.nodes) {
       ctx.globalAlpha = node.alpha * Math.min(1, node.appear * 1.6)
-      if (this.cardMode) this.drawCard(node)
+      if (node.postit) this.drawPostit(node)
+      else if (this.cardMode) this.drawCard(node)
       else this.drawCircle(node)
     }
     ctx.setLineDash([])
@@ -826,6 +886,103 @@ export class GraphView {
 
     if (!this.cardMode) this.drawLabels()
     this.drawMarquee()
+    this.emitFrame()
+  }
+
+  /** Avisa a camada HTML dos Post-its onde cada um está agora. */
+  private emitFrame(): void {
+    if (!this.events.frame) return
+    const boxes: PostitBox[] = []
+    for (const node of this.nodes) {
+      if (!node.postit) continue
+      boxes.push({ id: node.id, x: node.x - node.width / 2, y: node.y - node.height / 2, w: node.width, h: node.height, alpha: node.alpha * node.appear })
+    }
+    this.events.frame({ ...this.camera }, boxes)
+  }
+
+  /** Alça de redimensionar (canto de baixo à direita) do Post-it selecionado ou sob o mouse. */
+  private gripOf(node: Node): { x: number; y: number; r: number } | null {
+    if (!node.postit || node.id === this.editingId || node.appear < 0.9) return null
+    if (!this.isSelected(node) && node !== this.hovered && node !== this.gripHovered && this.pointer?.node !== node) return null
+    const r = (this.settings.touch ? 16 : 9) / this.camera.k
+    return { x: node.x + node.width / 2, y: node.y + node.height / 2, r }
+  }
+
+  private hitGrip(point: { x: number; y: number }): Node | null {
+    const world = this.toWorld(point)
+    for (let i = this.nodes.length - 1; i >= 0; i--) {
+      const node = this.nodes[i]!
+      const grip = this.gripOf(node)
+      if (!grip) continue
+      if (world.x >= grip.x - grip.r * 1.6 && world.x <= grip.x + grip.r * 0.6 && world.y >= grip.y - grip.r * 1.6 && world.y <= grip.y + grip.r * 0.6) return node
+    }
+    return null
+  }
+
+  private drawPostit(node: Node): void {
+    const { ctx, theme, camera } = this
+    const selected = this.isSelected(node)
+    const scale = easeOutBack(node.appear)
+    const width = node.width * scale
+    const height = node.height * scale
+    const x = node.x - width / 2
+    const y = node.y - height / 2
+    const color = node.color ? this.theme.palette[node.color] : this.theme.palette.yellow
+
+    if (selected) {
+      ctx.beginPath()
+      ctx.roundRect(x - 6 / camera.k, y - 6 / camera.k, width + 12 / camera.k, height + 12 / camera.k, 10)
+      ctx.fillStyle = theme.selectedHalo
+      ctx.fill()
+    }
+    // Sombra leve (o papel "solto" no mapa)
+    const alpha = ctx.globalAlpha
+    ctx.globalAlpha = alpha * 0.18
+    ctx.beginPath()
+    ctx.roundRect(x + 1.5 / camera.k, y + 3 / camera.k, width, height, 6)
+    ctx.fillStyle = '#000'
+    ctx.fill()
+    ctx.globalAlpha = alpha
+    // Papel: fundo do card com a cor da nota por cima
+    ctx.beginPath()
+    ctx.roundRect(x, y, width, height, 6)
+    ctx.fillStyle = theme.cardBackground
+    ctx.fill()
+    ctx.globalAlpha = alpha * 0.3
+    ctx.fillStyle = color
+    ctx.fill()
+    ctx.globalAlpha = alpha
+    // Faixa de cima, mais forte (como a cola do post-it)
+    ctx.save()
+    ctx.beginPath()
+    ctx.roundRect(x, y, width, height, 6)
+    ctx.clip()
+    ctx.globalAlpha = alpha * 0.55
+    ctx.fillStyle = color
+    ctx.fillRect(x, y, width, Math.min(8, height / 6))
+    ctx.restore()
+    ctx.globalAlpha = alpha
+    ctx.beginPath()
+    ctx.roundRect(x, y, width, height, 6)
+    ctx.strokeStyle = selected || this.matches?.has(node.id) || node.id === this.editingId ? theme.selected : node.emphasis > 0.5 ? color : theme.cardBorder
+    ctx.lineWidth = (selected || node.id === this.editingId ? 2.2 : node.emphasis > 0.5 ? 1.8 : 1) / camera.k
+    ctx.stroke()
+
+    const grip = this.gripOf(node)
+    if (grip) {
+      // Três riscos diagonais no canto (arrastar redimensiona)
+      ctx.strokeStyle = node === this.gripHovered || this.pointer?.action === 'resize' ? theme.selected : theme.cardText
+      ctx.globalAlpha = alpha * 0.55
+      ctx.lineWidth = 1.4 / camera.k
+      ctx.beginPath()
+      for (const step of [0.35, 0.7, 1.05]) {
+        const d = grip.r * step
+        ctx.moveTo(grip.x - d - 2 / camera.k, grip.y - 2 / camera.k)
+        ctx.lineTo(grip.x - 2 / camera.k, grip.y - d - 2 / camera.k)
+      }
+      ctx.stroke()
+      ctx.globalAlpha = alpha
+    }
   }
 
   /** Área de seleção (Ctrl + arrastar): retângulo discreto com a cor da seleção. */
@@ -868,7 +1025,7 @@ export class GraphView {
     const dx = towardX - node.x
     const dy = towardY - node.y
     const length = Math.hypot(dx, dy) || 1
-    if (!this.cardMode) {
+    if (!this.boxy(node)) {
       const r = node.radius * (1 + node.emphasis * 0.2) + extra
       return { x: node.x + (dx / length) * r, y: node.y + (dy / length) * r }
     }
@@ -920,7 +1077,7 @@ export class GraphView {
     if (!end || this.linkTarget) return false
     const screen = this.toScreen(end)
     if (this.hitTest(screen)) return false
-    const reach = (this.cardMode ? Math.max(source.width, source.height) / 2 : source.radius) * this.camera.k + 28
+    const reach = (this.boxy(source) ? Math.max(source.width, source.height) / 2 : source.radius) * this.camera.k + 28
     return Math.hypot(end.x - source.x, end.y - source.y) * this.camera.k > reach
   }
 
@@ -941,7 +1098,7 @@ export class GraphView {
       ctx.beginPath()
       ctx.strokeStyle = theme.selected
       ctx.lineWidth = 2.5 / camera.k
-      if (this.cardMode) {
+      if (this.boxy(target)) {
         ctx.roundRect(target.x - target.width / 2 - 5 / camera.k, target.y - target.height / 2 - 5 / camera.k, target.width + 10 / camera.k, target.height + 10 / camera.k, 13)
       } else {
         ctx.arc(target.x, target.y, target.radius * 1.2 + 6 / camera.k, 0, TAU)
@@ -1008,7 +1165,7 @@ export class GraphView {
     if (!node || node.appear < 0.6) return null
     const k = this.camera.k
     const r = 13 / k
-    const half = this.cardMode ? node.width / 2 : node.radius * (1 + node.emphasis * 0.2)
+    const half = this.boxy(node) ? node.width / 2 : node.radius * (1 + node.emphasis * 0.2)
     return { x: node.x + half + 8 / k + r, y: node.y, r, node }
   }
 
@@ -1129,6 +1286,7 @@ export class GraphView {
     const neighbors = focus ? this.adjacency.get(focus.id) : null
 
     for (const node of this.nodes) {
+      if (node.postit) continue
       // "Ao selecionar": só a nota selecionada (e o alvo da seta / resultados da busca)
       const important =
         mode === 'selected'
@@ -1156,7 +1314,7 @@ export class GraphView {
   // ── Interação ─────────────────────────────────────────────────────────────
 
   private info(node: Node): GraphNodeInfo {
-    return { id: node.id, title: node.title, degree: node.degree }
+    return { id: node.id, title: node.title, degree: node.degree, postit: !!node.postit }
   }
 
   private localPoint(event: MouseEvent): { x: number; y: number } {
@@ -1170,7 +1328,7 @@ export class GraphView {
     for (let i = this.nodes.length - 1; i >= 0; i--) {
       const node = this.nodes[i]!
       if (node === except) continue
-      if (this.cardMode) {
+      if (this.boxy(node)) {
         if (Math.abs(world.x - node.x) <= node.width / 2 + 3 / k && Math.abs(world.y - node.y) <= node.height / 2 + 3 / k) return node
       } else {
         const radius = Math.max(node.radius * (1 + node.emphasis * 0.2), 9 / k) + 3 / k
@@ -1212,6 +1370,7 @@ export class GraphView {
     const action = this.pointer?.action
     let cursor = 'default'
     if (action === 'pan' || action === 'move') cursor = 'grabbing'
+    else if (action === 'resize' || (this.gripHovered && !this.pointer)) cursor = 'nwse-resize'
     else if (action === 'select' || (this.areaMode && !this.pointer)) cursor = 'crosshair'
     else if (action === 'link') cursor = this.linkTarget ? 'copy' : 'crosshair'
     else if (this.badgeHovered || this.hovered || this.hoveredEdge) cursor = 'pointer'
@@ -1257,6 +1416,7 @@ export class GraphView {
       if ((node = this.hitTest(point))) kind = 'node'
     } else if (event.button === 0) {
       if (this.hitBadge(point)) kind = 'badge'
+      else if ((node = this.hitGrip(point))) kind = 'resize'
       else if ((node = this.hitHandle(point))) kind = 'handle'
       else if ((node = this.hitTest(point))) kind = 'node'
       else if ((edge = this.hitEdge(point))) kind = 'edge'
@@ -1276,6 +1436,7 @@ export class GraphView {
       action: 'none',
       group: null,
       touch: event.pointerType === 'touch',
+      resize: kind === 'resize' && node ? { left: node.x - node.width / 2, top: node.y - node.height / 2, w: node.width, h: node.height } : null,
     }
     this.canvas.setPointerCapture(event.pointerId)
     // Pegar o mapa interrompe a animação da câmera. Se ela só estava se ajustando ao
@@ -1295,7 +1456,13 @@ export class GraphView {
       // Passar o mouse destaca (o dedo não "passa" por cima de nada)
       if (event.pointerType === 'touch') return
       const badge = this.hitBadge(point)
-      const node = badge ? null : this.hitTest(point)
+      const grip = badge ? null : this.hitGrip(point)
+      if (grip !== this.gripHovered) {
+        this.gripHovered = grip
+        this.updateCursor()
+        this.wake()
+      }
+      const node = badge ? null : (grip ?? this.hitTest(point))
       this.setHovered(node, node || badge ? null : this.hitEdge(point), badge)
       return
     }
@@ -1317,6 +1484,7 @@ export class GraphView {
         this.hovered = null
         this.marquee = { x0: pointer.startX, y0: pointer.startY, x1: point.x, y1: point.y, base: new Set(this.multi) }
       } else if (pointer.kind === 'handle') pointer.action = 'link'
+      else if (pointer.kind === 'resize') pointer.action = 'resize'
       else if (pointer.kind === 'node') {
         pointer.action = pointer.shift || event.shiftKey ? 'link' : 'move'
         if (pointer.action === 'move' && pointer.node && this.multi.has(pointer.node.id) && this.multi.size > 1) {
@@ -1329,7 +1497,21 @@ export class GraphView {
     }
     if (!pointer.moved) return
 
-    if (pointer.action === 'move' && pointer.node) {
+    if (pointer.action === 'resize' && pointer.node?.postit && pointer.resize) {
+      // O canto de cima à esquerda fica parado; o de baixo à direita segue o mouse
+      const start = pointer.resize
+      const size = clampPostitSize({
+        w: start.w + (point.x - pointer.startX) / this.camera.k,
+        h: start.h + (point.y - pointer.startY) / this.camera.k,
+      })
+      const node = pointer.node
+      node.postit = size
+      node.width = size.w
+      node.height = size.h
+      node.x = node.tx = start.left + size.w / 2
+      node.y = node.ty = start.top + size.h / 2
+      this.positionsDirty = true
+    } else if (pointer.action === 'move' && pointer.node) {
       // A nota (ou o grupo selecionado) anda o mesmo tanto: as posições entre elas não mudam
       const shiftX = dx / this.camera.k
       const shiftY = dy / this.camera.k
@@ -1398,7 +1580,9 @@ export class GraphView {
       this.lastTap = null
     }
 
-    if (pointer.action === 'link' && pointer.node && this.linkTarget && completed) {
+    if (pointer.action === 'resize' && pointer.node?.postit) {
+      this.events.nodeResize?.(pointer.node.id, { ...pointer.node.postit })
+    } else if (pointer.action === 'link' && pointer.node && this.linkTarget && completed) {
       this.events.connect?.(pointer.node.id, this.linkTarget.id)
     } else if (pointer.action === 'link' && pointer.node && completed && this.isEmptyDrop(pointer.node)) {
       this.events.connectToNew?.(pointer.node.id, this.linkEnd!)
@@ -1424,8 +1608,8 @@ export class GraphView {
     const b = this.toWorld({ x: Math.max(marquee.x0, marquee.x1), y: Math.max(marquee.y0, marquee.y1) })
     const next = new Set(marquee.base)
     for (const node of this.nodes) {
-      const halfW = this.cardMode ? node.width / 2 : node.radius
-      const halfH = this.cardMode ? node.height / 2 : node.radius
+      const halfW = this.boxy(node) ? node.width / 2 : node.radius
+      const halfH = this.boxy(node) ? node.height / 2 : node.radius
       if (node.x + halfW >= a.x && node.x - halfW <= b.x && node.y + halfH >= a.y && node.y - halfH <= b.y) next.add(node.id)
     }
     if (next.size === this.multi.size && [...next].every((id) => this.multi.has(id))) return
@@ -1447,7 +1631,9 @@ export class GraphView {
   }
 
   private onPointerLeave = (): void => {
-    if (!this.pointer) this.setHovered(null, null, false)
+    if (this.pointer) return
+    this.gripHovered = null
+    this.setHovered(null, null, false)
   }
 
   private startPinch(): void {
@@ -1494,7 +1680,12 @@ export class GraphView {
     // No toque, o toque duplo já foi tratado (onPointerUp)
     if (this.lastPointerType === 'touch') return
     const point = this.localPoint(event)
-    if (this.hitTest(point) || this.hitEdge(point) || this.hitBadge(point)) return
+    const node = this.hitTest(point)
+    if (node) {
+      this.events.nodeDoubleClick?.(this.info(node))
+      return
+    }
+    if (this.hitEdge(point) || this.hitBadge(point)) return
     this.events.backgroundDoubleClick?.(this.toWorld(point))
   }
 

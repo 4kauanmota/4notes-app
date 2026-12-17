@@ -9,13 +9,15 @@
  */
 import type { PaletteColor } from '../colors'
 import { nameKey } from '../files/filename'
-import type { Connection } from './model'
+import type { Connection, PostitSize } from './model'
 
 export interface NoteSource {
   /** Nome do arquivo dentro da pasta do mapa (ex.: "Godot.md"). */
   id: string
   title: string
   color: PaletteColor | null
+  /** Post-it (1.7.5): tamanho no mapa. null = nota comum (card ou círculo). */
+  postit?: PostitSize | null
 }
 
 export interface GraphNode {
@@ -24,6 +26,7 @@ export interface GraphNode {
   title: string
   noteId: string
   color: PaletteColor | null
+  postit: PostitSize | null
   /** Quantidade de conexões. */
   degree: number
 }
@@ -57,7 +60,7 @@ export function buildGraph(notes: NoteSource[], connections: Connection[], optio
   const byTitle = new Map(notes.map((note) => [nameKey(note.title), note]))
   const nodes = new Map<string, GraphNode>()
   for (const note of notes) {
-    nodes.set(noteNodeId(note.id), { id: noteNodeId(note.id), title: note.title, noteId: note.id, color: note.color, degree: 0 })
+    nodes.set(noteNodeId(note.id), { id: noteNodeId(note.id), title: note.title, noteId: note.id, color: note.color, postit: note.postit ?? null, degree: 0 })
   }
 
   const edges = new Map<string, GraphEdge>()

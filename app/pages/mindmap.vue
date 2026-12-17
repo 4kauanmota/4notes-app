@@ -9,19 +9,28 @@
  * Seleção múltipla: Ctrl + arrastar desenha uma área (Ctrl + clique põe ou tira uma
  * nota); a barra embaixo mostra quantas estão selecionadas, com Cor e Excluir. No toque,
  * "Selecionar área" fica no menu do vazio (segurar o dedo).
+ *
+ * Post-its (1.7.5): o texto fica direto no mapa (PostitLayer.vue). Um clique seleciona;
+ * clicar de novo, o duplo clique ou Enter começam a digitar; Esc ou clicar fora terminam.
+ * O formato das notas novas vem de Configurações › Mapa Mental (nota, Post-it ou perguntar).
  */
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import GraphCanvas from '~/components/mindmap/GraphCanvas.vue'
 import GraphToolbar from '~/components/mindmap/GraphToolbar.vue'
 import PermanentNotePanel from '~/components/mindmap/PermanentNotePanel.vue'
+import PostitLayer, { type PostitItem } from '~/components/mindmap/PostitLayer.vue'
 import { revealItem, separator, showContextMenu, type MenuItemSpec } from '~/composables/useContextMenu'
 import { onBackButton } from '~/composables/useBackButton'
-import { confirmDialog, promptDialog } from '~/composables/useDialog'
+import { choiceDialog, confirmDialog, promptDialog } from '~/composables/useDialog'
 import { useLayoutSize } from '~/composables/useLayoutSize'
 import { useShortcuts } from '~/composables/useShortcuts'
 import { PALETTE, PALETTE_LABELS, isPaletteColor, paletteVar } from '~/lib/colors'
 import { noteIdOfNode, noteNodeId } from '~/lib/mindmap/graph'
-import type { GraphNodeInfo } from '~/lib/mindmap/graph-view'
+import type { MentionHost } from '~/lib/editor/host'
+import type { GraphNodeInfo, PostitBox } from '~/lib/mindmap/graph-view'
+import type { PostitSize } from '~/lib/mindmap/model'
+import { DATA_PATHS } from '~/lib/storage/paths'
+import { categoryMentions, describeMention, mentionRevision, openMentionPath, savedLinkIcon, searchMentions } from '~/stores/mentions'
 import { useMindmapStore } from '~/stores/mindmap'
 import { trashPlace } from '~/lib/platform'
 
@@ -29,6 +38,7 @@ const mindmap = useMindmapStore()
 const graph = ref<InstanceType<typeof GraphCanvas>>()
 const toolbar = ref<InstanceType<typeof GraphToolbar>>()
 const panel = ref<InstanceType<typeof PermanentNotePanel>>()
+const postitLayer = ref<InstanceType<typeof PostitLayer>>()
 const page = ref<HTMLElement>()
 const hover = ref<{ node: GraphNodeInfo; x: number; y: number } | null>(null)
 /** Conexão selecionada (clique na linha): mostra o "×" para remover. */
@@ -53,10 +63,65 @@ const panelWidth = computed(() => {
   // Tela média (Fold aberto): o painel mais estreito deixa mais do mapa à vista
   return Math.min(mindmap.state.panelExpanded ? 820 : isMedium.value ? 380 : 480, available)
 })
+/** Post-it selecionado (sem editar). */
+const selectedPostit = ref<string | null>(null)
+const editingNodeId = computed(() => (mindmap.state.editing ? noteNodeId(mindmap.state.editing) : null))
 const selectedNodeId = computed(() => {
+  if (mindmap.state.editing) return noteNodeId(mindmap.state.editing)
+  if (selectedPostit.value && mindmap.findNote(selectedPostit.value)) return noteNodeId(selectedPostit.value)
   if (panelVisible.value && mindmap.state.selectedId) return noteNodeId(mindmap.state.selectedId)
   return pickedNote.value ? noteNodeId(pickedNote.value.id) : null
 })
+
+// ── Post-its ──────────────────────────────────────────────────────────────────
+
+const noteDir = computed(() => `${DATA_PATHS.mindmapDir}/${mindmap.state.currentMap}`)
+const postitItems = computed<PostitItem[]>(() =>
+  mindmap.graph.value.nodes
+    .filter((node) => node.postit)
+    .map((node) => {
+      const note = mindmap.findNote(node.noteId)!
+      return { nodeId: node.id, noteId: note.id, key: note.key, content: note.content }
+    }),
+)
+/** Menções (@) e categorias (#) no texto dos Post-its: as mesmas do painel da nota. */
+const postitMentions: MentionHost = {
+  search: (query) => searchMentions(query, { exceptPath: mindmap.state.editing ? `${noteDir.value}/${mindmap.state.editing}` : undefined }),
+  describe: describeMention,
+  open: openMentionPath,
+  revision: () => mentionRevision.value,
+  linkIcon: savedLinkIcon,
+  categories: categoryMentions,
+}
+
+function onFrame(camera: { x: number; y: number; k: number }, boxes: PostitBox[]) {
+  postitLayer.value?.place(camera, boxes)
+}
+
+function editPostit(id: string) {
+  selectedPostit.value = null
+  picked.value = null
+  mindmap.openNote(id, { focus: false })
+}
+
+function stopEditing() {
+  const id = mindmap.state.editing
+  if (!id) return
+  mindmap.stopEditing()
+  selectedPostit.value = id
+}
+
+function onNodeResize(nodeId: string, size: PostitSize) {
+  mindmap.setPostitSize(noteIdOfNode(nodeId), size)
+}
+
+// O Post-it em edição ou selecionado sumiu (excluído, outro mapa): a seleção sai
+watch(
+  () => mindmap.state.notes.length,
+  () => {
+    if (selectedPostit.value && !mindmap.findNote(selectedPostit.value)) selectedPostit.value = null
+  },
+)
 const graphSettings = computed(() => ({
   nodeStyle: mindmap.state.settings.nodeStyle,
   labels: mindmap.state.settings.labels,
@@ -80,6 +145,7 @@ watch(
 watch(
   () => mindmap.state.currentMap,
   () => {
+    selectedPostit.value = null
     selectedEdge.value = null
     hover.value = null
     picked.value = null
@@ -115,11 +181,41 @@ function validateTitle(value: string): string | null {
   return null
 }
 
+/** Nova nota no formato escolhido em Configurações (ou perguntando, se for o caso). */
 async function newNote(options: { linkFrom?: string; position?: [number, number] } = {}) {
+  let format = mindmap.state.settings.newNoteFormat
+  if (format === 'ask') {
+    const choice = await choiceDialog({
+      title: options.linkFrom ? 'Nova nota conectada' : 'Nova nota',
+      message: 'Nota: abre ao lado para editar. Post-it: o texto fica direto no mapa.',
+      icon: 'file-plus',
+      buttons: [
+        { id: 'cancel', label: 'Cancelar', variant: 'ghost' },
+        { id: 'note', label: 'Nota' },
+        { id: 'postit', label: 'Post-it', variant: 'primary' },
+      ],
+      defaultButton: 'postit',
+    })
+    if (choice !== 'note' && choice !== 'postit') return
+    format = choice
+  }
+  if (format === 'postit') return newPostit(options)
+  return newClassicNote(options)
+}
+
+async function newPostit(options: { linkFrom?: string; position?: [number, number] } = {}) {
+  hover.value = null
+  selectedEdge.value = null
+  multi.value = []
+  selectedPostit.value = null
+  await mindmap.createPostit(options)
+}
+
+async function newClassicNote(options: { linkFrom?: string; position?: [number, number] } = {}) {
   const source = options.linkFrom ? mindmap.findNote(options.linkFrom) : null
   const title = await promptDialog({
     title: source ? 'Nova nota conectada' : 'Nova nota',
-    message: source ? `Ela será conectada a “${source.title}”.` : `Cada nota é um nó do mapa “${mindmap.state.currentMap}” e um arquivo .md.`,
+    message: source ? `Ela será conectada a “${mindmap.displayTitle(source)}”.` : `Cada nota é um nó do mapa “${mindmap.state.currentMap}” e um arquivo .md.`,
     label: 'Nome da nota',
     placeholder: 'Ex.: Game Design',
     confirmLabel: 'Criar nota',
@@ -143,6 +239,8 @@ function onSelectionChange(ids: string[]) {
   hover.value = null
   selectedEdge.value = null
   picked.value = null
+  selectedPostit.value = null
+  if (mindmap.state.editing) mindmap.stopEditing()
   if (mindmap.state.panelOpen) mindmap.closePanel()
 }
 
@@ -219,6 +317,18 @@ function onNodeClick(node: GraphNodeInfo) {
   selectedEdge.value = null
   multi.value = []
   const id = noteIdOfNode(node.id)
+  // Post-it: o 1º clique seleciona; clicar de novo nele começa a digitar
+  if (node.postit) {
+    if (mindmap.state.editing === id) return
+    if (selectedPostit.value === id) return editPostit(id)
+    if (mindmap.state.editing) mindmap.stopEditing()
+    if (mindmap.state.panelOpen) mindmap.closePanel()
+    picked.value = null
+    selectedPostit.value = id
+    return
+  }
+  selectedPostit.value = null
+  if (mindmap.state.editing) mindmap.stopEditing()
   // Celular: o primeiro toque seleciona (alça de conexão, "Abrir"); o segundo abre
   if (isCompact.value && picked.value !== id) {
     picked.value = id
@@ -253,16 +363,22 @@ async function onNodeContextMenu(node: GraphNodeInfo) {
   multi.value = []
   const id = noteIdOfNode(node.id)
   const colors = colorItems([id])
+  if (mindmap.isPostit(id)) return onPostitContextMenu(id, colors)
   const choice = await showContextMenu([
     { id: 'open', label: 'Abrir' },
     { id: 'rename', label: 'Renomear…' },
     { id: 'linked', label: 'Nova nota conectada…' },
     { label: 'Cor', submenu: colors },
+    { id: 'to-postit', label: 'Transformar em Post-it' },
     ...revealItem(),
     separator,
     { id: 'delete', label: 'Excluir…', danger: true },
   ])
   if (!choice) return
+  if (choice === 'to-postit') {
+    mindmap.convertToPostit(id)
+    selectedPostit.value = id
+  }
   if (choice === 'open') mindmap.openNote(id, { focus: false })
   if (choice === 'linked') void newNote({ linkFrom: id })
   if (choice === 'reveal') mindmap.revealNote(id)
@@ -292,15 +408,63 @@ async function onNodeContextMenu(node: GraphNodeInfo) {
   }
 }
 
+/** Menu de um Post-it: editar, conectar, cor, virar nota, excluir. */
+async function onPostitContextMenu(id: string, colors: MenuItemSpec[]) {
+  const choice = await showContextMenu([
+    { id: 'edit', label: 'Editar texto', hint: layout.touch ? undefined : 'Enter' },
+    { id: 'linked', label: 'Nova nota conectada…' },
+    { label: 'Cor', submenu: colors },
+    { id: 'to-note', label: 'Transformar em nota…' },
+    ...revealItem(),
+    separator,
+    { id: 'delete', label: 'Excluir…', danger: true },
+  ])
+  if (!choice) return
+  if (choice === 'edit') editPostit(id)
+  if (choice === 'linked') void newNote({ linkFrom: id })
+  if (choice === 'reveal') mindmap.revealNote(id)
+  applyColorChoice([id], choice)
+  if (choice === 'to-note') {
+    const note = mindmap.findNote(id)
+    const suggestion = note ? mindmap.displayTitle(note) : ''
+    const title = await promptDialog({
+      title: 'Transformar em nota',
+      message: 'A nota precisa de um nome (o do arquivo .md). O texto, as conexões e a cor continuam.',
+      label: 'Nome da nota',
+      value: suggestion === 'Post-it' ? '' : suggestion.replace(/…$/, ''),
+      confirmLabel: 'Transformar',
+      icon: 'edit',
+      validate: validateTitle,
+    })
+    if (title && (await mindmap.convertToNote(id, title))) {
+      selectedPostit.value = null
+      const converted = mindmap.findNote(`${title.trim()}.md`) ?? mindmap.state.notes.find((n) => n.key === note?.key)
+      if (converted) mindmap.openNote(converted.id, { focus: false })
+    }
+  }
+  if (choice === 'delete') {
+    const ok = await confirmDialog({
+      title: 'Excluir o Post-it?',
+      message: `O arquivo vai para ${trashPlace()} e as conexões dele são removidas.`,
+      confirmLabel: 'Excluir Post-it',
+      danger: true,
+    })
+    if (ok) await mindmap.deleteNote(id)
+  }
+}
+
 async function onBackgroundContextMenu(world: { x: number; y: number }) {
   hover.value = null
+  const position: [number, number] = [Math.round(world.x), Math.round(world.y)]
   const choice = await showContextMenu([
-    { id: 'new', label: 'Nova nota' },
+    { id: 'new-note', label: 'Nova nota' },
+    { id: 'new-postit', label: 'Novo Post-it' },
     { id: 'select-area', label: 'Selecionar área', hint: layout.touch ? undefined : 'Ctrl + arrastar', enabled: hasNotes.value },
     separator,
     { id: 'relayout', label: 'Reorganizar o mapa', enabled: hasNotes.value },
   ])
-  if (choice === 'new') void newNote({ position: [Math.round(world.x), Math.round(world.y)] })
+  if (choice === 'new-note') void newClassicNote({ position })
+  if (choice === 'new-postit') void newPostit({ position })
   if (choice === 'select-area') startAreaSelection()
   if (choice === 'relayout') graph.value?.relayout()
 }
@@ -310,6 +474,8 @@ function onBackgroundClick() {
   selectedEdge.value = null
   picked.value = null
   multi.value = []
+  selectedPostit.value = null
+  if (mindmap.state.editing) mindmap.stopEditing()
   if (mindmap.state.panelOpen) mindmap.closePanel()
 }
 
@@ -333,8 +499,9 @@ function deleteSelection(): boolean | void {
     removeEdge(selectedEdge.value)
     return
   }
-  const id = selectedNodeId.value ? (mindmap.state.panelOpen ? mindmap.state.selectedId : picked.value) : null
+  const id = selectedPostit.value ?? (selectedNodeId.value ? (mindmap.state.panelOpen ? mindmap.state.selectedId : picked.value) : null)
   if (!id) return false
+  selectedPostit.value = null
   void mindmap.deleteNote(id)
 }
 
@@ -368,10 +535,19 @@ useShortcuts(
         picked.value = null
         return
       }
+      if (selectedPostit.value) {
+        selectedPostit.value = null
+        return
+      }
       if (!mindmap.state.panelOpen) return false
       mindmap.closePanel()
     },
     delete: deleteSelection,
+    // Enter: começa a digitar no Post-it selecionado
+    enter: () => {
+      if (!selectedPostit.value) return false
+      editPostit(selectedPostit.value)
+    },
     backspace: () => {
       if (!selectedEdge.value) return false
       removeEdge(selectedEdge.value)
@@ -397,8 +573,9 @@ useShortcuts(
       :focus="mindmap.state.focus"
       :layout="mindmap.state.layout"
       :layout-seq="mindmap.state.layoutSeq"
+      :editing-id="editingNodeId"
       @node-click="onNodeClick"
-      @node-hover="(node, position) => (hover = node && position ? { node, x: position.x, y: position.y } : null)"
+      @node-hover="(node, position) => (hover = node && position && !node.postit ? { node, x: position.x, y: position.y } : null)"
       @node-context-menu="onNodeContextMenu"
       @connect="(source, target) => mindmap.connectNotes(noteIdOfNode(source), noteIdOfNode(target))"
       @connect-new="onConnectToNew"
@@ -412,6 +589,21 @@ useShortcuts(
       @selection-change="onSelectionChange"
       @area-end="areaSelecting = false"
       @view-change="hover = null"
+      @node-dblclick="(node) => node.postit && editPostit(noteIdOfNode(node.id))"
+      @node-resize="onNodeResize"
+      @frame="onFrame"
+    />
+    <PostitLayer
+      v-if="hasNotes && postitItems.length"
+      ref="postitLayer"
+      :key="`postits:${mindmap.state.currentMap}`"
+      :items="postitItems"
+      :editing-id="editingNodeId"
+      :asset-base="noteDir"
+      :mentions="postitMentions"
+      @update="(id, content) => mindmap.updateContent(id, content)"
+      @stop="stopEditing"
+      @wheel="(event) => graph?.wheel(event)"
     />
     <MindmapEmpty v-else :map="mindmap.state.currentMap" @create="newNote()" @context-menu="onBackgroundContextMenu({ x: 0, y: 0 })" />
 
@@ -442,7 +634,7 @@ useShortcuts(
           <span class="pick-title">{{ pickedNote.title }}</span>
           <span class="pick-hint">Arraste a seta → para conectar</span>
         </span>
-        <button class="icon-btn" aria-label="Mais opções" data-action="pick-menu" @click="onNodeContextMenu({ id: noteNodeId(pickedNote.id), title: pickedNote.title, degree: 0 })">
+        <button class="icon-btn" aria-label="Mais opções" data-action="pick-menu" @click="onNodeContextMenu({ id: noteNodeId(pickedNote.id), title: pickedNote.title, degree: 0, postit: false })">
           <AppIcon name="more" :size="18" />
         </button>
         <button class="btn btn-sm btn-primary" data-action="pick-open" @click="openPicked">Abrir</button>

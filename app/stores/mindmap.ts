@@ -6,6 +6,9 @@
  *   O título do nó é o nome do arquivo, o que garante nomes únicos dentro do mapa.
  * - As conexões (setas) e as cores ficam no mapa.json do mapa (ver lib/mindmap/model.ts).
  * - Só o mapa aberto fica na memória; trocar de mapa salva tudo e carrega o outro.
+ * - Post-its (1.7.5): notas mostradas direto no mapa, com o texto editável ali mesmo. São
+ *   notas .md comuns marcadas em "postits" do mapa.json (com o tamanho). Nascem sem nome
+ *   (o arquivo ganha um nome interno, "Post-it <id>.md", que não aparece no mapa).
  * - Módulo independente: não lê as notas da aba Notas nem as Tarefas.
  */
 import { computed, reactive } from 'vue'
@@ -22,10 +25,14 @@ import {
   connectionsOf,
   emptyMapFile,
   findConnection,
+  POSTIT_DEFAULT,
+  postitOf,
   removeFromMap,
   renameInMap,
+  withPostit,
   type Connection,
   type MapFile,
+  type PostitSize,
 } from '~/lib/mindmap/model'
 import {
   DEFAULT_GRAPH_SETTINGS,
@@ -85,6 +92,8 @@ const state = reactive({
   focus: { nodeId: null as string | null, seq: 0 },
   /** Muda quando as posições do mapa aberto chegam de fora (outro aparelho): o grafo as aplica. */
   layoutSeq: 0,
+  /** Post-it com o texto em edição no mapa (id da nota). */
+  editing: null as string | null,
 })
 
 const queue = new SerialQueue()
@@ -110,13 +119,38 @@ function findByTitle(title: string): PermanentNote | undefined {
 
 const graph = computed(() =>
   buildGraph(
-    state.notes.map((note) => ({ id: note.id, title: note.title, color: colorOf(state.mapData, note.title) })),
+    state.notes.map((note) => ({
+      id: note.id,
+      title: note.title,
+      color: colorOf(state.mapData, note.title),
+      postit: postitOf(state.mapData, note.title),
+    })),
     state.mapData.connections,
     { showOrphans: state.settings.showOrphans },
   ),
 )
 
 const selectedNote = computed(() => findNote(state.selectedId) ?? null)
+
+/** A nota é um Post-it? */
+function isPostit(id: string | null): boolean {
+  const note = findNote(id)
+  return !!note && !!postitOf(state.mapData, note.title)
+}
+
+/**
+ * Nome mostrado (busca, conexões, menu): o título da nota ou, num Post-it (que não tem
+ * nome), o começo do texto dele.
+ */
+function displayTitle(note: PermanentNote): string {
+  if (!postitOf(state.mapData, note.title)) return note.title
+  const first = note.content
+    .split('\n')
+    .map((line) => toPlainText(line).trim())
+    .find(Boolean)
+  if (!first) return 'Post-it'
+  return first.length > 40 ? `${first.slice(0, 39).trimEnd()}…` : first
+}
 
 /** Busca sem acentos: "programacao" encontra "Programação". */
 function fold(text: string): string {
@@ -145,7 +179,7 @@ function neighbors(id: string): Neighbor[] {
   for (const connection of connectionsOf(state.mapData.connections, note.title)) {
     const outgoing = nameKey(connection.from) === key
     const other = findByTitle(outgoing ? connection.to : connection.from)
-    if (other) result.push({ noteId: other.id, title: other.title, outgoing })
+    if (other) result.push({ noteId: other.id, title: displayTitle(other), outgoing })
   }
   return result
 }
@@ -243,6 +277,7 @@ async function openMap(name: string): Promise<void> {
   state.panelOpen = false
   state.panelExpanded = false
   state.search = ''
+  state.editing = null
   persistUi()
 }
 
@@ -411,9 +446,22 @@ function requestFocus(nodeId: string): void {
 
 function openNote(id: string, options: { focus?: boolean } = {}): void {
   if (!findNote(id)) return
+  // Post-it: não abre o painel — o texto é editado ali mesmo, no mapa
+  if (isPostit(id)) {
+    if (state.panelOpen) closePanel()
+    state.editing = id
+    if (options.focus !== false) requestFocus(noteNodeId(id))
+    return
+  }
+  state.editing = null
   state.selectedId = id
   state.panelOpen = true
   if (options.focus !== false) requestFocus(noteNodeId(id))
+}
+
+/** Para de editar o Post-it (o texto já está salvo). */
+function stopEditing(): void {
+  state.editing = null
 }
 
 function closePanel(): void {
@@ -645,6 +693,7 @@ async function deleteNotes(ids: readonly string[]): Promise<void> {
   const snapshots: { id: string; title: string; content: string; position: [number, number] | undefined }[] = []
   const connections: Connection[] = []
   const colors: Record<string, PaletteColor> = {}
+  const postits: Record<string, PostitSize> = {}
   for (const note of list) {
     timers.get(note.key)?.cancel()
     await queue.run(note.key, async () => undefined)
@@ -658,6 +707,8 @@ async function deleteNotes(ids: readonly string[]): Promise<void> {
     state.mapData = removed.data
     connections.push(...removed.connections)
     if (removed.color) colors[note.title] = removed.color
+    if (removed.postit) postits[note.title] = removed.postit
+    if (state.editing === note.id) state.editing = null
     snapshots.push({ id: note.id, title: note.title, content: note.content, position: state.layout[noteNodeId(note.id)] })
     state.notes = state.notes.filter((other) => other.key !== note.key)
     timers.delete(note.key)
@@ -666,8 +717,9 @@ async function deleteNotes(ids: readonly string[]): Promise<void> {
   if (!snapshots.length) return
   scheduleMapSave()
   syncMapCount()
+  const single = snapshots.length === 1 ? (postits[snapshots[0]!.title] ? 'O Post-it' : `“${snapshots[0]!.title}”`) : null
   showToast({
-    message: snapshots.length === 1 ? `“${snapshots[0]!.title}” foi para ${trashPlace()}` : `${snapshots.length} notas foram para ${trashPlace()}`,
+    message: single ? `${single} foi para ${trashPlace()}` : `${snapshots.length} notas foram para ${trashPlace()}`,
     icon: 'trash',
     action: {
       label: 'Desfazer',
@@ -691,12 +743,75 @@ async function deleteNotes(ids: readonly string[]): Promise<void> {
           if (!findConnection(state.mapData.connections, connection.from, connection.to)) state.mapData.connections.push(connection)
         }
         if (Object.keys(colors).length) state.mapData.colors = { ...state.mapData.colors, ...colors }
+        if (Object.keys(postits).length) state.mapData.postits = { ...state.mapData.postits, ...postits }
         scheduleMapSave()
         syncMapCount()
         persistUi()
       },
     },
   })
+}
+
+// ── Post-its ────────────────────────────────────────────────────────────────
+
+/**
+ * Cria um Post-it (sem nome: o arquivo ganha um nome interno) e já começa a edição.
+ * Criado a partir de outra nota, herda a cor e fica conectado a ela.
+ */
+async function createPostit(options: { linkFrom?: string; position?: [number, number]; edit?: boolean } = {}): Promise<PermanentNote | null> {
+  let title = ''
+  for (let i = 0; i < 5 && (!title || findByTitle(title)); i++) title = `Post-it ${createId()}`
+  const id = `${title}.md`
+  const map = state.currentMap
+  try {
+    const entry = await repo.write(map, id, '')
+    captureLayout()
+    if (options.position) state.layout = { ...state.layout, [noteNodeId(id)]: options.position }
+    const note: PermanentNote = { key: createId('m'), id, title, content: '', savedContent: '', mtimeMs: entry.mtimeMs, status: 'saved' }
+    state.mapData = withPostit(state.mapData, title, POSTIT_DEFAULT)
+    state.notes.push(note)
+    syncMapCount()
+    if (options.linkFrom) {
+      const color = noteColor(options.linkFrom)
+      if (color) state.mapData.colors = { ...state.mapData.colors, [title]: color }
+      connectNotes(options.linkFrom, id)
+    }
+    scheduleMapSave()
+    if (options.edit !== false) openNote(id, { focus: false })
+    persistUi()
+    return note
+  } catch (error) {
+    notifyError(`Não foi possível criar o Post-it: ${errorMessage(error)}`, error)
+    return null
+  }
+}
+
+/** Tamanho novo de um Post-it (alça do canto). */
+function setPostitSize(id: string, size: PostitSize): void {
+  const note = findNote(id)
+  if (!note || !postitOf(state.mapData, note.title)) return
+  state.mapData = withPostit(state.mapData, note.title, size)
+  scheduleMapSave()
+}
+
+/** Nota → Post-it: o texto, as conexões, a cor e a posição continuam. */
+function convertToPostit(id: string): void {
+  const note = findNote(id)
+  if (!note || postitOf(state.mapData, note.title)) return
+  if (state.selectedId === id && state.panelOpen) closePanel()
+  state.mapData = withPostit(state.mapData, note.title, POSTIT_DEFAULT)
+  scheduleMapSave()
+}
+
+/** Post-it → nota: ganha um nome (o arquivo é renomeado); o texto e o resto continuam. */
+async function convertToNote(id: string, rawTitle: string): Promise<boolean> {
+  const note = findNote(id)
+  if (!note || !postitOf(state.mapData, note.title)) return false
+  if (state.editing === id) state.editing = null
+  if (!(await renameNote(id, rawTitle))) return false
+  state.mapData = withPostit(state.mapData, note.title, null)
+  scheduleMapSave()
+  return true
 }
 
 function revealNote(id: string): void {
@@ -787,6 +902,13 @@ export function useMindmapStore() {
     findByTitle,
     neighbors,
     noteColor,
+    isPostit,
+    displayTitle,
+    createPostit,
+    setPostitSize,
+    convertToPostit,
+    convertToNote,
+    stopEditing,
     load,
     switchMap,
     createMap,

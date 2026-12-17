@@ -7,7 +7,8 @@ import { nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, 
 import { useTheme } from '~/composables/useTheme'
 import { PALETTE, type PaletteColor } from '~/lib/colors'
 import type { GraphData } from '~/lib/mindmap/graph'
-import { GraphView, type GraphNodeInfo, type GraphTheme, type GraphViewSettings } from '~/lib/mindmap/graph-view'
+import { GraphView, type GraphNodeInfo, type GraphTheme, type GraphViewSettings, type PostitBox } from '~/lib/mindmap/graph-view'
+import type { PostitSize } from '~/lib/mindmap/model'
 
 const props = defineProps<{
   data: GraphData
@@ -22,6 +23,8 @@ const props = defineProps<{
   layout: Record<string, [number, number]>
   /** Muda quando as posições chegam de fora (outro aparelho). */
   layoutSeq?: number
+  /** Post-it em edição (id do nó). */
+  editingId?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -40,6 +43,9 @@ const emit = defineEmits<{
   selectionChange: [ids: string[]]
   areaEnd: []
   viewChange: []
+  nodeDblclick: [node: GraphNodeInfo]
+  nodeResize: [id: string, size: PostitSize]
+  frame: [camera: { x: number; y: number; k: number }, postits: PostitBox[]]
 }>()
 
 const canvas = ref<HTMLCanvasElement>()
@@ -69,7 +75,7 @@ function readTheme(): GraphTheme {
 
 /** Só repassa dados novos quando algo visível muda (não a cada tecla digitada). */
 function signature(data: GraphData): string {
-  return `${data.nodes.map((n) => `${n.id}:${n.title}:${n.degree}:${n.color ?? ''}`).join('|')}#${data.edges.map((e) => `${e.source}>${e.target}`).join('|')}`
+  return `${data.nodes.map((n) => `${n.id}:${n.title}:${n.degree}:${n.color ?? ''}:${n.postit ? `${n.postit.w}x${n.postit.h}` : ''}`).join('|')}#${data.edges.map((e) => `${e.source}>${e.target}`).join('|')}`
 }
 let lastSignature = ''
 
@@ -94,6 +100,9 @@ onMounted(() => {
       selectionChange: (ids) => emit('selectionChange', ids),
       areaSelectionEnd: () => emit('areaEnd'),
       viewChange: () => emit('viewChange'),
+      nodeDoubleClick: (node) => emit('nodeDblclick', node),
+      nodeResize: (id, size) => emit('nodeResize', id, size),
+      frame: (camera, postits) => emit('frame', camera, postits),
     },
     (id) => props.layout[id] ?? null,
   )
@@ -104,6 +113,7 @@ onMounted(() => {
   view.setSelectedEdge(props.selectedEdgeId)
   view.setMultiSelection(props.multiSelected)
   view.setMatches(props.matches)
+  view.setEditing(props.editingId ?? null)
   const testHooks = window.__fourNotesTest
   if (testHooks) testHooks.graph = view
 })
@@ -146,6 +156,10 @@ watch(
   (id) => view?.setSelectedEdge(id),
 )
 watch(
+  () => props.editingId,
+  (id) => view?.setEditing(id ?? null),
+)
+watch(
   () => props.matches,
   (matches) => view?.setMatches(matches),
 )
@@ -175,6 +189,8 @@ defineExpose({
   screenPosition: (id: string) => view?.screenPosition(id) ?? null,
   startAreaSelection: () => view?.startAreaSelection(),
   cancelAreaSelection: () => view?.cancelAreaSelection(),
+  /** Ctrl + roda sobre um Post-it em edição: o zoom continua sendo do mapa. */
+  wheel: (event: WheelEvent) => view?.wheel(event),
 })
 </script>
 

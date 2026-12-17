@@ -106,11 +106,12 @@ Modules can be **enabled, disabled and reordered** (by dragging in the side menu
 
 <br>
 
-- **Multiple maps**, each in a folder with one `.md` note per node and a `mapa.json` with the connections and colors.
+- **Multiple maps**, each in a folder with one `.md` note per node and a `mapa.json` with the connections, colors and Post-it sizes.
 - Nodes as **cards** (default) or **circles**, in the style of Obsidian's Graph View; drawn on a `<canvas>`, light even with hundreds of nodes.
 - **Dragging** moves the note; **Shift + drag** creates a connection; dropping the arrow **on empty space** creates a new, already connected note. A note created from another one takes its color.
 - Highlighted arrows always keep the color of the note they come from, whether the mouse is on the source, on the target or on the arrow.
 - **Long names**: in Settings › Modules › Mind Map, **Nomes grandes** (_Long names_) cuts the name with "…" (default), shows it whole on one line, or wraps it into several lines from a width you choose (100–480 px).
+- **Post-its**, like the sticky notes of a whiteboard: the text sits right on the map, with the same formatting as notes (bold, lists, checklists, colors…). Click to select, click again (or press Enter) to type, Esc to stop; drag the bottom corner to resize. A Post-it has no name (its file gets an internal one) and connects to notes like any other node. **Transformar em Post-it** / **Transformar em nota** (right-click) switch formats keeping the text, connections and color. **Formato das novas notas** (_New note format_) in Settings › Modules › Mind Map chooses note, Post-it or asking every time; the empty-space menu offers both.
 - **Selecting multiple notes**: `Ctrl + drag` selects an area and `Ctrl + click` adds or removes a note. Move, color or delete the group at once, with a single **Undo**.
 - **Reorganize the map**: a radial layout that minimizes crossings, shortens connections and keeps the map compact.
 - On touch: pinch to zoom, a handle with an arrow to connect without Shift and long press for the menu.
@@ -269,7 +270,7 @@ Personal/                     ← the workspace
 ├── tasks/tasks.json          tasks and categories
 ├── mindmap/
 │   └── Principal/            one folder per map
-│       ├── mapa.json         connections and colors
+│       ├── mapa.json         connections, colors and Post-its
 │       └── Godot.md          one .md per node
 ├── links/
 │   ├── links.json            links and categories
@@ -686,6 +687,7 @@ The site was down or blocked access. Use **Atualizar título e ícone** (_Update
 - **Coming from 1.4.3**: on the first launch of 1.5.0, the settings move to `.4notes/settings.json` and the screen state starts living on each device. The old files go to `.4notes/backups/1.5.0/`. Update every device that uses the workspace.
 - **1.6.3**: a new workspace starts with the default settings (until 1.6.2, it inherited the theme of the workspace opened before it). Existing workspaces keep their settings.
 - **1.6.4**: new note settings in `settings.json` (`foldersFirst`, `wrapCode`, `wrapText`). Workspaces without them keep the previous behavior (folders mixed with notes by date, code without wrapping, text with wrapping).
+- **1.7.5**: Post-its are listed in `postits` inside each map's `mapa.json`. Up to 1.7.4, saving the map drops that list: the Post-its turn back into regular notes (the text stays in the `.md`). Update every device that uses the workspace.
 
 </details>
 

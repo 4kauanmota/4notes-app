@@ -63,3 +63,36 @@ describe('herança de cor', () => {
     expect(mindmap.noteColor('Solta.md')).toBeNull()
   })
 })
+
+describe('Post-its (store)', () => {
+  it('nasce sem nome, como Post-it, conectado e com a cor da origem; abre para editar', async () => {
+    const note = await mindmap.createPostit({ linkFrom: 'Laranja.md', position: [10, 20] })
+    expect(note).toBeTruthy()
+    expect(mindmap.isPostit(note!.id)).toBe(true)
+    expect(mindmap.noteColor(note!.id)).toBe('orange')
+    expect(mindmap.displayTitle(note!)).toBe('Post-it')
+    expect(mindmap.state.editing).toBe(note!.id)
+    expect(mindmap.state.panelOpen).toBe(false)
+    mindmap.updateContent(note!.id, '**Ideia** de jogo\nmais texto')
+    expect(mindmap.displayTitle(note!)).toBe('Ideia de jogo')
+    mindmap.setPostitSize(note!.id, { w: 320, h: 240 })
+    await mindmap.flushAll()
+    const map = JSON.parse(files.get('mindmap/Principal/mapa.json')!)
+    expect(map.postits[note!.title]).toEqual({ w: 320, h: 240 })
+    expect(files.get(`mindmap/Principal/${note!.id}`)).toBe('**Ideia** de jogo\nmais texto')
+  })
+
+  it('vira nota (com nome) e volta a ser Post-it, sem perder o texto', async () => {
+    const note = await mindmap.createPostit({ edit: false })
+    mindmap.updateContent(note!.id, 'Texto do post-it')
+    expect(await mindmap.convertToNote(note!.id, 'Virou nota')).toBe(true)
+    expect(mindmap.isPostit('Virou nota.md')).toBe(false)
+    expect(mindmap.findNote('Virou nota.md')!.content).toBe('Texto do post-it')
+    mindmap.convertToPostit('Virou nota.md')
+    expect(mindmap.isPostit('Virou nota.md')).toBe(true)
+    // Abrir um Post-it não abre o painel: começa a edição no mapa
+    mindmap.openNote('Virou nota.md')
+    expect(mindmap.state.panelOpen).toBe(false)
+    expect(mindmap.state.editing).toBe('Virou nota.md')
+  })
+})

@@ -19,7 +19,7 @@ describe('mapa.json', () => {
     expect(data.connections).toEqual([{ from: 'Godot', to: 'Game Design' }])
     expect(data.colors).toEqual({ Godot: 'blue' })
     expect(normalizeMapFile(JSON.parse(serializeMapFile(data)))).toEqual(data)
-    expect(normalizeMapFile(null)).toEqual({ connections: [], colors: {} })
+    expect(normalizeMapFile(null)).toEqual({ connections: [], colors: {}, postits: {} })
   })
 
   it('renomeia e remove notas mantendo o resto', () => {
@@ -202,5 +202,33 @@ describe('nomes grandes no mapa (1.7.5)', async () => {
     expect(normalizeGraphSettings({ labelOverflow: 'wrap', labelWrapWidth: 9999 })).toMatchObject({ labelOverflow: 'wrap', labelWrapWidth: 480 })
     expect(normalizeGraphSettings({ labelOverflow: 'x', labelWrapWidth: 'y' })).toMatchObject({ labelOverflow: 'truncate', labelWrapWidth: 200 })
     expect(clampWrapWidth(10)).toBe(100)
+  })
+})
+
+describe('Post-its no mapa.json (1.7.5)', async () => {
+  const { postitOf, withPostit, POSTIT_MIN } = await import('~/lib/mindmap/model')
+
+  it('lê, grava, renomeia e remove os Post-its; chaves desconhecidas continuam', () => {
+    const data = normalizeMapFile({
+      connections: [{ from: 'Ideia', to: 'Godot' }],
+      colors: {},
+      postits: { Ideia: { w: 240, h: 9 }, Ruim: 'x' },
+      futuro: { algo: 1 },
+    })
+    expect(data.postits).toEqual({ Ideia: { w: 240, h: POSTIT_MIN.h }, Ruim: { w: 200, h: 150 } })
+    const again = JSON.parse(serializeMapFile(data))
+    expect(again.futuro).toEqual({ algo: 1 })
+    expect(normalizeMapFile(again)).toEqual(data)
+    expect(postitOf(renameInMap(data, 'ideia', 'Ideia nova'), 'IDEIA NOVA')).toEqual({ w: 240, h: POSTIT_MIN.h })
+    const removed = removeFromMap(data, 'Ideia')
+    expect(removed.postit).toEqual({ w: 240, h: POSTIT_MIN.h })
+    expect(postitOf(removed.data, 'Ideia')).toBeNull()
+    expect(postitOf(withPostit(data, 'Godot', { w: 300, h: 200 }), 'godot')).toEqual({ w: 300, h: 200 })
+    expect(postitOf(withPostit(data, 'Ideia', null), 'Ideia')).toBeNull()
+  })
+
+  it('mapa sem Post-its continua igual ao da 1.7.4 no arquivo', () => {
+    const raw = JSON.parse(serializeMapFile(normalizeMapFile({ connections: [], colors: { A: 'red' } })))
+    expect(Object.keys(raw)).toEqual(['app', 'version', 'connections', 'colors'])
   })
 })

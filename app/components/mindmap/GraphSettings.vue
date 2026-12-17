@@ -23,6 +23,13 @@ const nodeStyle = bind('nodeStyle')
 const labels = bind('labels')
 const labelOverflow = bind('labelOverflow')
 const labelWrapWidth = bind('labelWrapWidth')
+const newNoteFormat = bind('newNoteFormat')
+
+const FORMATS: { value: GraphSettings['newNoteFormat']; label: string }[] = [
+  { value: 'note', label: 'Nota' },
+  { value: 'postit', label: 'Post-it' },
+  { value: 'ask', label: 'Perguntar' },
+]
 
 const NODE_STYLES: { value: GraphSettings['nodeStyle']; label: string }[] = [
   { value: 'circle', label: 'Círculos' },
@@ -45,6 +52,9 @@ function onWrapWidth(event: Event) {
 </script>
 
 <template>
+  <SettingRow label="Formato das novas notas" help="Nota abre ao lado para editar; Post-it é editado direto no mapa. Perguntar deixa escolher a cada vez.">
+    <UiSegmented v-model="newNoteFormat" size="sm" :options="FORMATS" aria-label="Formato das novas notas" />
+  </SettingRow>
   <SettingRow label="Notas sem conexões" help="Mostra no mapa também as notas que não têm nenhuma conexão.">
     <UiSwitch v-model="showOrphans" label="Notas sem conexões" />
   </SettingRow>
