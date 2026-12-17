@@ -6,7 +6,7 @@
 
 **Notes, tasks, mind maps, links, a timer and expenses in a single app — 100% local, on your computer and on your phone.**
 
-![Version](https://img.shields.io/badge/version-1.7.4-7c5cf0?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.7.6-7c5cf0?style=flat-square)
 ![Windows](https://img.shields.io/badge/Windows-Electron_44-7c5cf0?style=flat-square&logo=electron&logoColor=white)
 ![Android](https://img.shields.io/badge/Android_7+-Capacitor_8-fdcf3f?style=flat-square&logo=android&logoColor=black)
 ![Nuxt](https://img.shields.io/badge/Nuxt_4-Vue_3-00dc82?style=flat-square&logo=nuxt.js&logoColor=white)
