@@ -7,7 +7,8 @@
  *   seta: soltar sobre outra nota cria a conexão; soltar no vazio pede uma nota
  *   nova ali, já conectada. Arrastar o fundo move a câmera.
  * - Clicar numa conexão seleciona; o "×" no meio dela (ou Delete) remove.
- * - Com o mouse sobre uma nota, as setas que saem dela ficam com a cor dela.
+ * - Com o mouse sobre uma nota (ou uma seta), as setas destacadas ficam com a cor da
+ *   nota de onde saem.
  * - Toque (celular): um dedo arrasta a nota ou move o mapa; dois dedos (pinça)
  *   aproximam, afastam e movem; tocar seleciona; dois toques no vazio criam uma nota;
  *   segurar abre o menu (o "clique direito"). A nota selecionada ganha uma alça (→):
@@ -109,7 +110,7 @@ interface Edge {
   appear: number
   alpha: number
   active: number
-  /** Cor do destaque: a da nota sob o mouse, quando a seta sai dela (null = cor padrão do destaque). */
+  /** Cor do destaque: a da nota de onde a seta sai (null = nota sem cor → cor padrão do destaque). */
   tint: string | null
 }
 
@@ -752,8 +753,9 @@ export class GraphView {
 
     for (const edge of this.edges) {
       const activeTarget = (focus && (edge.source === focus || edge.target === focus)) || edge === this.hoveredEdge ? 1 : 0
-      // A seta que sai da nota sob o mouse fica com a cor dela (a cor continua enquanto o destaque some)
-      if (activeTarget) edge.tint = focus && edge.source === focus ? this.colorOf(focus) : null
+      // A seta destacada fica sempre com a cor da nota de onde ela sai — esteja o mouse
+      // na origem, no destino ou na própria seta (a cor continua enquanto o destaque some)
+      if (activeTarget) edge.tint = edge.source.color ? this.colorOf(edge.source) : null
       let alphaTarget = 1
       if (this.pointer?.action === 'link') alphaTarget = 1
       else if (focus) alphaTarget = activeTarget ? 1 : 0.08
