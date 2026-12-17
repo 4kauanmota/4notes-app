@@ -605,7 +605,7 @@ useShortcuts(
       @stop="stopEditing"
       @wheel="(event) => graph?.wheel(event)"
     />
-    <MindmapEmpty v-else :map="mindmap.state.currentMap" @create="newNote()" @context-menu="onBackgroundContextMenu({ x: 0, y: 0 })" />
+    <MindmapEmpty v-if="!hasNotes" :map="mindmap.state.currentMap" @create="newNote()" @context-menu="onBackgroundContextMenu({ x: 0, y: 0 })" />
 
     <GraphToolbar ref="toolbar" class="map-toolbar" @new="newNote()" @relayout="graph?.relayout()" />
 
