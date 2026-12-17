@@ -25,7 +25,7 @@ import { fetchLinkMeta, findBrowserSources, pickBookmarksFile, readBrowserBookma
 import { APP_ORIGIN } from './protocol'
 import { launchAtLogin, setLaunchAtLogin } from './system'
 import { checkForUpdate, installUpdate } from './updates'
-import { setTitleBarColors } from './window'
+import { setTitleBarColors, stepZoom } from './window'
 
 interface IpcContext {
   devServerUrl: string | null
@@ -87,6 +87,12 @@ export function registerIpc(context: IpcContext): void {
   ipcMain.on(IPC.titleBarColors, (event, colors) => {
     const win = BrowserWindow.fromWebContents(event.sender)
     if (win && trusted(event.senderFrame?.url)) setTitleBarColors(win, colors)
+  })
+
+  // Ctrl + roda do mouse (a interface só manda quando o mapa mental/PDF não usaram o gesto)
+  ipcMain.on(IPC.zoomStep, (event, direction) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (win && trusted(event.senderFrame?.url) && (direction === 1 || direction === -1)) stepZoom(win, direction)
   })
 
   // ── Pasta de dados ──

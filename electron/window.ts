@@ -26,6 +26,22 @@ interface CreateWindowOptions {
   icon?: string
 }
 
+/** Escala da interface: de 50% a 200%, em passos de 10% (salva neste aparelho). */
+const ZOOM_MIN = 0.5
+const ZOOM_MAX = 2
+const ZOOM_STEP = 0.1
+
+export function setZoom(win: BrowserWindow, factor: number): void {
+  const zoomFactor = Math.round(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, factor)) * 10) / 10
+  win.webContents.setZoomFactor(zoomFactor)
+  updateConfig({ zoomFactor })
+}
+
+/** Um passo maior (1) ou menor (−1): Ctrl + / Ctrl − e Ctrl + roda do mouse. */
+export function stepZoom(win: BrowserWindow, direction: 1 | -1): void {
+  setZoom(win, win.webContents.getZoomFactor() + direction * ZOOM_STEP)
+}
+
 /** Garante que a janela restaurada apareça em algum monitor conectado. */
 function restoreBounds(state: WindowState): Electron.Rectangle | { width: number; height: number } {
   const { width, height, x, y } = state
@@ -131,15 +147,13 @@ export function createMainWindow(options: CreateWindowOptions): BrowserWindow {
     if (input.type !== 'keyDown') return
     const mod = isMac ? input.meta : input.control
     const key = input.key.toLowerCase()
-    const setZoom = (factor: number) => {
-      const zoomFactor = Math.round(Math.min(2, Math.max(0.5, factor)) * 10) / 10
-      win.webContents.setZoomFactor(zoomFactor)
-      updateConfig({ zoomFactor })
+    const zoom = (change: () => void) => {
+      change()
       event.preventDefault()
     }
-    if (mod && !input.alt && (key === '=' || key === '+')) return setZoom(win.webContents.getZoomFactor() + 0.1)
-    if (mod && !input.alt && key === '-') return setZoom(win.webContents.getZoomFactor() - 0.1)
-    if (mod && !input.alt && key === '0') return setZoom(1)
+    if (mod && !input.alt && (key === '=' || key === '+')) return zoom(() => stepZoom(win, 1))
+    if (mod && !input.alt && key === '-') return zoom(() => stepZoom(win, -1))
+    if (mod && !input.alt && key === '0') return zoom(() => setZoom(win, 1))
     if (options.isDev && (key === 'f12' || (mod && input.shift && key === 'i'))) {
       win.webContents.toggleDevTools()
       event.preventDefault()

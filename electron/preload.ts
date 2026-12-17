@@ -86,6 +86,7 @@ const api: FourNotesApi = {
   },
   window: {
     setTitleBarColors: (colors) => ipcRenderer.send(IPC.titleBarColors, colors),
+    zoomStep: (direction) => ipcRenderer.send(IPC.zoomStep, direction),
   },
   shell: {
     openExternal: (url) => ipcRenderer.invoke(IPC.openExternal, url),

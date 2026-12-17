@@ -27,3 +27,32 @@ describe('classes de tamanho', () => {
     expect(classifyLayout(1280, 820, false)).toBe('expanded')
   })
 })
+
+describe('Ctrl + roda do mouse (escala da interface)', async () => {
+  const { lineDelta, wheelZoomStep } = await import('~/lib/ui-zoom')
+
+  it('um clique da roda é um passo, para cima aumenta', () => {
+    expect(wheelZoomStep(0, -100)).toEqual({ step: 1, rest: 0 })
+    expect(wheelZoomStep(0, 100)).toEqual({ step: -1, rest: 0 })
+    // Interface ampliada: o clique da roda chega menor, mas ainda é um passo
+    expect(wheelZoomStep(0, -50).step).toBe(1)
+    // Interface reduzida: chega maior, mas continua um passo só
+    expect(wheelZoomStep(0, 300)).toEqual({ step: -1, rest: 0 })
+  })
+
+  it('touchpad: movimentos pequenos somam até um passo', () => {
+    let rest = 0
+    const steps: number[] = []
+    for (let i = 0; i < 12; i++) {
+      const result = wheelZoomStep(rest, -10)
+      rest = result.rest
+      if (result.step) steps.push(result.step)
+    }
+    expect(steps).toEqual([1, 1])
+  })
+
+  it('roda medida em linhas', () => {
+    expect(lineDelta({ deltaY: 3, deltaMode: 1 })).toBe(120)
+    expect(lineDelta({ deltaY: 100, deltaMode: 0 })).toBe(100)
+  })
+})

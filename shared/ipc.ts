@@ -304,6 +304,11 @@ export interface FourNotesApi {
   }
   window: {
     setTitleBarColors(colors: TitleBarColors): void
+    /**
+     * Escala da interface um passo maior (1) ou menor (−1) — Ctrl + roda do mouse. A
+     * mesma do Ctrl + / Ctrl −, salva neste aparelho. Ausente = a plataforma não tem.
+     */
+    zoomStep?(direction: 1 | -1): void
   }
   shell: {
     openExternal(url: string): Promise<void>
@@ -369,6 +374,7 @@ export const IPC = {
   linksReadBrowser: 'links:read-browser',
   linksPickFile: 'links:pick-file',
   titleBarColors: 'window:title-bar-colors',
+  zoomStep: 'window:zoom-step',
   documentsSave: 'documents:save',
   documentsRead: 'documents:read',
   documentsOpen: 'documents:open',

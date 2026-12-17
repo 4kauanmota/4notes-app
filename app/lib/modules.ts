@@ -471,6 +471,7 @@ export const GENERAL_TUTORIAL: ModuleTutorial = {
     { keys: ['F1'], label: 'Abrir ou fechar o tutorial' },
     { keys: ['Mod', ','], label: 'Configurações' },
     { keys: ['Mod', '+ / − / 0'], label: 'Zoom da interface' },
+    { keys: ['Mod', 'Roda do mouse'], label: 'Zoom da interface (no mapa e no PDF, aproxima eles)' },
   ],
   touch: [
     'Módulos na barra de baixo (com o celular aberto, ao lado); o resto fica em “Mais”.',
