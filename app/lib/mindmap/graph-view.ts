@@ -24,6 +24,7 @@
  */
 import type { PaletteColor } from '../colors'
 import type { GraphData } from './graph'
+import { labelLines, WRAP_WIDTH_DEFAULT, type LabelOverflow } from './labels'
 import { computeLayout, findFreeSpot, type Point } from './layout'
 
 export interface GraphTheme {
@@ -46,6 +47,10 @@ export interface GraphTheme {
 export interface GraphViewSettings {
   nodeStyle: 'circle' | 'card'
   labels: 'selected' | 'auto' | 'always'
+  /** Nomes grandes: cortar, inteiro numa linha ou quebrar linha (lib/mindmap/labels.ts). */
+  labelOverflow?: LabelOverflow
+  /** "Quebrar linha": largura (px) a partir da qual o nome quebra. */
+  wrapWidth?: number
   /** Tela de toque: mostra a alça de conexão na nota selecionada. */
   touch?: boolean
 }
@@ -87,6 +92,10 @@ interface Node {
   degree: number
   color: PaletteColor | null
   label: string
+  /** Linhas do nome (uma só, menos em "Quebrar linha"). */
+  lines: string[]
+  /** Largura da linha mais larga do nome (px, sem zoom). */
+  labelWidth: number
   radius: number
   width: number
   height: number
@@ -158,6 +167,9 @@ const TOUCH_DRAG_THRESHOLD = 9
 const DOUBLE_TAP_MS = 320
 const DOUBLE_TAP_DISTANCE = 30
 const NEW_NODE_DISTANCE = 150
+/** Altura de cada linha do nome: no card e embaixo do círculo. */
+const CARD_LINE = 17
+const LABEL_LINE = 15
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 const smoothstep = (a: number, b: number, x: number) => {
@@ -266,6 +278,8 @@ export class GraphView {
           degree: info.degree,
           color: info.color,
           label: '',
+          lines: [],
+          labelWidth: 0,
           radius: 0,
           width: 0,
           height: 0,
@@ -401,7 +415,7 @@ export class GraphView {
       minX = Math.min(minX, node.tx - halfW)
       maxX = Math.max(maxX, node.tx + halfW)
       minY = Math.min(minY, node.ty - halfH)
-      maxY = Math.max(maxY, node.ty + halfH + 18)
+      maxY = Math.max(maxY, node.ty + halfH + (this.cardMode ? 0 : 18 + (node.lines.length - 1) * LABEL_LINE))
     }
     const availableWidth = Math.max(80, this.width - this.insetRight - padding * 2)
     const availableHeight = Math.max(80, this.height - padding * 2)
@@ -514,9 +528,8 @@ export class GraphView {
   /** Espaço que o nó ocupa (com o nome embaixo, no modo círculo) — usado pelo layout. */
   private footprint(node: Node): { width: number; height: number } {
     if (this.cardMode) return { width: node.width, height: node.height }
-    this.ctx.font = `500 12px ${this.theme.fontFamily}`
-    const label = Math.min(130, this.ctx.measureText(node.label).width)
-    return { width: Math.max(node.radius * 2, label), height: node.radius * 2 + 22 }
+    const label = this.labelOverflow === 'truncate' ? Math.min(130, node.labelWidth) : node.labelWidth
+    return { width: Math.max(node.radius * 2, label), height: node.radius * 2 + 22 + (node.lines.length - 1) * LABEL_LINE }
   }
 
   /** Posição dos nós novos: salva → perto de um vizinho → num espaço livre perto do centro da tela. */
@@ -578,14 +591,26 @@ export class GraphView {
     }
   }
 
+  private get labelOverflow(): LabelOverflow {
+    return this.settings.labelOverflow ?? 'truncate'
+  }
+
   private measure(node: Node): void {
     node.radius = 6.5 + Math.min(13, Math.sqrt(node.degree) * 3)
-    const maxChars = this.cardMode ? 30 : 34
-    node.label = node.title.length > maxChars ? `${node.title.slice(0, maxChars - 1).trimEnd()}…` : node.title
+    const ctx = this.ctx
+    ctx.font = this.cardMode ? `600 13px ${this.theme.fontFamily}` : `500 12px ${this.theme.fontFamily}`
+    const measure = (text: string) => ctx.measureText(text).width
+    node.lines = labelLines(
+      node.title,
+      { overflow: this.labelOverflow, maxChars: this.cardMode ? 30 : 34, wrapWidth: this.settings.wrapWidth ?? WRAP_WIDTH_DEFAULT },
+      measure,
+    )
+    node.label = node.lines.join(' ')
+    node.labelWidth = Math.max(0, ...node.lines.map(measure))
     if (this.cardMode) {
-      this.ctx.font = `600 13px ${this.theme.fontFamily}`
-      node.width = Math.min(240, this.ctx.measureText(node.label).width) + 38
-      node.height = 32
+      // "Cortar" mantém o card com no máximo 240 px de texto; "inteiro" e "quebrar" crescem com o nome
+      node.width = (this.labelOverflow === 'truncate' ? Math.min(240, node.labelWidth) : node.labelWidth) + 38
+      node.height = 32 + (node.lines.length - 1) * CARD_LINE
     } else {
       node.width = node.radius * 2
       node.height = node.radius * 2
@@ -1077,9 +1102,11 @@ export class GraphView {
     ctx.stroke()
 
     if (scale < 0.55) return
-    // Bolinha à esquerda com a cor da nota
+    // Várias linhas (nome quebrado): centralizadas na altura do card
+    const firstLine = node.y - ((node.lines.length - 1) * CARD_LINE) / 2
+    // Bolinha à esquerda com a cor da nota (na altura da primeira linha)
     ctx.beginPath()
-    ctx.arc(x + 15, node.y, 4.5, 0, TAU)
+    ctx.arc(x + 15, firstLine, 4.5, 0, TAU)
     ctx.fillStyle = color
     ctx.fill()
 
@@ -1087,7 +1114,7 @@ export class GraphView {
     ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = theme.cardText
-    ctx.fillText(node.label, x + 26, node.y + 0.5)
+    node.lines.forEach((line, i) => ctx.fillText(line, x + 26, firstLine + i * CARD_LINE + 0.5))
   }
 
   private drawLabels(): void {
@@ -1111,14 +1138,17 @@ export class GraphView {
       if (alpha < 0.03) continue
       const { x, y } = this.toScreen(node)
       const offset = node.radius * (1 + node.emphasis * 0.2) * camera.k + 6
-      if (x < -150 || x > this.width + 150 || y < -40 || y > this.height + 40) continue
+      const half = Math.max(150, node.labelWidth / 2 + 10)
+      if (x < -half || x > this.width + half || y < -40 - node.lines.length * LABEL_LINE || y > this.height + 40) continue
       ctx.font = `${important && (node === focus || this.isSelected(node)) ? 650 : 500} 12px ${theme.fontFamily}`
       ctx.globalAlpha = alpha
       ctx.lineWidth = 4
       ctx.strokeStyle = theme.background
-      ctx.strokeText(node.label, x, y + offset)
       ctx.fillStyle = theme.label
-      ctx.fillText(node.label, x, y + offset)
+      node.lines.forEach((line, i) => {
+        ctx.strokeText(line, x, y + offset + i * LABEL_LINE)
+        ctx.fillText(line, x, y + offset + i * LABEL_LINE)
+      })
     }
     ctx.globalAlpha = 1
   }

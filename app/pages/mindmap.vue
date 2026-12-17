@@ -57,7 +57,13 @@ const selectedNodeId = computed(() => {
   if (panelVisible.value && mindmap.state.selectedId) return noteNodeId(mindmap.state.selectedId)
   return pickedNote.value ? noteNodeId(pickedNote.value.id) : null
 })
-const graphSettings = computed(() => ({ nodeStyle: mindmap.state.settings.nodeStyle, labels: mindmap.state.settings.labels, touch: layout.touch }))
+const graphSettings = computed(() => ({
+  nodeStyle: mindmap.state.settings.nodeStyle,
+  labels: mindmap.state.settings.labels,
+  labelOverflow: mindmap.state.settings.labelOverflow,
+  wrapWidth: mindmap.state.settings.labelWrapWidth,
+  touch: layout.touch,
+}))
 const stats = computed(() => {
   const notes = mindmap.state.notes.length
   const links = mindmap.graph.value.edges.length

@@ -217,6 +217,7 @@ export const MODULES: readonly ModuleDefinition[] = [
         'Clicar no vazio tira a seleção e fecha a nota.',
         'A área soma à seleção: Ctrl + arrastar de novo junta mais notas.',
         'Excluir várias de uma vez tem Desfazer para todas.',
+        'Nomes grandes: cortar, inteiro ou quebrar linha em Configurações › Mapa Mental.',
       ],
       shortcuts: [
         { keys: ['Mod', 'N'], label: 'Nova nota' },

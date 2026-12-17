@@ -11,7 +11,8 @@
  *     "modules": { "disabled": [], "order": ["notes", …], "navStyle": "icon-label" },
  *     "notes": { "autoCategory": false, "folderCase": "typed", "titleFirstLine": true, "foldersFirst": false,
  *                "wrapCode": false, "wrapText": true },
- *     "mindmap": { "settingsVersion": 2, "showOrphans": true, "nodeStyle": "card", "labels": "selected" },
+ *     "mindmap": { "settingsVersion": 2, "showOrphans": true, "nodeStyle": "card", "labels": "selected",
+ *                  "labelOverflow": "truncate", "labelWrapWidth": 200 },
  *     "links": { "sort": "recent" },
  *     "timer": { "sound": true, "notify": true, "weekStart": 1, "countdown": 25, "pomodoro": { … } }
  *   }

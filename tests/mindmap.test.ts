@@ -173,3 +173,34 @@ describe('reorganizar o mapa', () => {
     expect(Math.hypot(spot[0] - 150, spot[1])).toBeGreaterThan(110)
   })
 })
+
+describe('nomes grandes no mapa (1.7.5)', async () => {
+  const { labelLines, wrapLabel, clampWrapWidth } = await import('~/lib/mindmap/labels')
+  const { normalizeGraphSettings } = await import('~/lib/mindmap/repository')
+  // 1 caractere = 10 px
+  const measure = (text: string) => text.length * 10
+  const title = 'Planejamento do lançamento da versão nova'
+
+  it('cortar, inteiro e quebrar linha', () => {
+    expect(labelLines(title, { overflow: 'truncate', maxChars: 20, wrapWidth: 200 }, measure)).toEqual(['Planejamento do lan…'])
+    expect(labelLines(title, { overflow: 'full', maxChars: 20, wrapWidth: 200 }, measure)).toEqual([title])
+    const lines = labelLines(title, { overflow: 'wrap', maxChars: 20, wrapWidth: 160 }, measure)
+    expect(lines.join(' ')).toBe(title)
+    expect(lines.every((line) => measure(line) <= 160)).toBe(true)
+    expect(lines.length).toBeGreaterThan(1)
+  })
+
+  it('a largura define quando quebra; palavra enorme é partida', () => {
+    expect(wrapLabel('Curto', 200, measure)).toEqual(['Curto'])
+    expect(wrapLabel('Um nome médio', 200, measure)).toEqual(['Um nome médio'])
+    expect(wrapLabel('Um nome médio', 80, measure)).toEqual(['Um nome', 'médio'])
+    expect(wrapLabel('Supercalifragilístico', 100, measure)).toEqual(['Supercalif', 'ragilístic', 'o'])
+  })
+
+  it('configurações tolerantes (arquivo antigo fica no padrão)', () => {
+    expect(normalizeGraphSettings({ settingsVersion: 2 })).toMatchObject({ labelOverflow: 'truncate', labelWrapWidth: 200 })
+    expect(normalizeGraphSettings({ labelOverflow: 'wrap', labelWrapWidth: 9999 })).toMatchObject({ labelOverflow: 'wrap', labelWrapWidth: 480 })
+    expect(normalizeGraphSettings({ labelOverflow: 'x', labelWrapWidth: 'y' })).toMatchObject({ labelOverflow: 'truncate', labelWrapWidth: 200 })
+    expect(clampWrapWidth(10)).toBe(100)
+  })
+})

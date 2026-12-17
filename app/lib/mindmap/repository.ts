@@ -11,6 +11,7 @@ import { basename, joinPath, nameKey, stripExtension } from '../files/filename'
 import { desktop } from '../platform'
 import { readJsonFile } from '../storage/json-file'
 import { DATA_PATHS } from '../storage/paths'
+import { clampWrapWidth, isLabelOverflow, WRAP_WIDTH_DEFAULT, type LabelOverflow } from './labels'
 import { migrateLegacyNotes } from './migration'
 import { DEFAULT_MAP_NAME, MAP_FILE, emptyMapFile, findConnection, normalizeMapFile, serializeMapFile, type MapFile } from './model'
 
@@ -19,12 +20,18 @@ export interface GraphSettings {
   nodeStyle: 'circle' | 'card'
   /** Nomes embaixo dos círculos: só da nota selecionada, conforme o zoom, ou sempre. */
   labels: 'selected' | 'auto' | 'always'
+  /** Nomes grandes: cortar, inteiro numa linha ou quebrar linha (1.7.5). */
+  labelOverflow: LabelOverflow
+  /** "Quebrar linha": a partir de quantos pixels o nome quebra (1.7.5). */
+  labelWrapWidth: number
 }
 
 export const DEFAULT_GRAPH_SETTINGS: GraphSettings = {
   showOrphans: true,
   nodeStyle: 'card',
   labels: 'selected',
+  labelOverflow: 'truncate',
+  labelWrapWidth: WRAP_WIDTH_DEFAULT,
 }
 
 /**
@@ -58,6 +65,8 @@ export function normalizeGraphSettings(section: unknown): GraphSettings {
     showOrphans: raw.showOrphans !== false,
     nodeStyle: current && raw.nodeStyle === 'circle' ? 'circle' : 'card',
     labels: current && (raw.labels === 'auto' || raw.labels === 'always') ? raw.labels : 'selected',
+    labelOverflow: isLabelOverflow(raw.labelOverflow) ? raw.labelOverflow : 'truncate',
+    labelWrapWidth: clampWrapWidth(raw.labelWrapWidth),
   }
 }
 
