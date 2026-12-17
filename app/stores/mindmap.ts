@@ -574,7 +574,15 @@ async function createNote(
     const note: PermanentNote = { key: createId('m'), id, title, content: '', savedContent: '', mtimeMs: entry.mtimeMs, status: 'saved' }
     state.notes.push(note)
     syncMapCount()
-    if (options.linkFrom) connectNotes(options.linkFrom, id)
+    if (options.linkFrom) {
+      // Nota criada a partir de outra herda a cor dela (qualquer cor da paleta)
+      const color = noteColor(options.linkFrom)
+      if (color) {
+        state.mapData.colors = { ...state.mapData.colors, [title]: color }
+        scheduleMapSave()
+      }
+      connectNotes(options.linkFrom, id)
+    }
     if (options.open !== false) openNote(id)
     persistUi()
     return note

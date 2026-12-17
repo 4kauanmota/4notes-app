@@ -199,7 +199,7 @@ export const MODULES: readonly ModuleDefinition[] = [
       features: [
         'Cada nó é uma nota: clique para abrir e editar ao lado.',
         'Shift + arrastar de uma nota até outra cria uma conexão.',
-        'Soltar a conexão no vazio cria uma nota já ligada.',
+        'Soltar a conexão no vazio cria uma nota já ligada (e com a mesma cor).',
         'Vários mapas: crie, renomeie e troque pelo seletor no canto.',
         '“Reorganizar” arruma o mapa sem cruzamentos.',
         'Ctrl + arrastar seleciona várias notas: arraste uma delas para mover todas juntas.',
